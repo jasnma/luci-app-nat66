@@ -1,0 +1,8 @@
+config global 'global'
+	option enabled '1'
+	option wan ''
+	option hairpin_mark '0xf0'
+
+config subnet
+	option offset 'A'
+	option ula_prefix ''

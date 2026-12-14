@@ -1,0 +1,12 @@
+#!/bin/sh
+
+# 将 nptv6 脚本注册为 fw4 的 firewall include（幂等）
+if [ -z "$(uci -q get firewall.nptv6_include)" ]; then
+	uci -q set firewall.nptv6_include=include
+	uci -q set firewall.nptv6_include.type='script'
+	uci -q set firewall.nptv6_include.path='/usr/share/nptv6/nptv6.sh'
+	uci -q set firewall.nptv6_include.reload='1'
+	uci -q commit firewall
+fi
+
+exit 0
