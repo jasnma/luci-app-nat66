@@ -67,14 +67,22 @@ config subnet                   # 可多条，界面「子网映射列表」增�
 **方式 A：OpenWrt SDK 编译**（macOS 建议用 Docker）：
 
 ```bash
-docker run --rm -it \
-  -v "$(pwd)/luci-app-nptv6:/home/builder/sdk/package/luci-app-nptv6" \
-  -w /home/builder/sdk \
-  openwrtorg/sdk:23.05 \
-  make package/luci-app-nptv6/compile V=s
+docker run --rm \
+  -v "$(pwd)/luci-app-nptv6:/builder/package/luci-app-nptv6" \
+  -v "$(pwd)/bin:/builder/bin" \
+  openwrt/sdk:ipq40xx-generic-23.05.6 \
+  bash -c "make defconfig >/dev/null 2>&1; make package/luci-app-nptv6/compile V=s"
 ```
 
-产物为 `bin/packages/<target>/base/luci-app-nptv6_*_all.ipk`，安装：
+说明：
+
+- 镜像为 `openwrt/sdk`，tag 按「target-版本」命名（如 `ipq40xx-generic-23.05.6`），
+  可在路由器上 `cat /etc/openwrt_release` 查看 `DISTRIB_TARGET` 后选择对应 tag。
+- SDK 根目录是容器内的 `/builder`（不是 `/home/builder/sdk`）。
+- `make defconfig` 用于非交互生成 `.config`，否则 SDK 会尝试启动交互式 menuconfig 而失败。
+- 本包 `PKGARCH:=all`，任意 target 的 SDK 均可编译出通用 ipk。
+
+产物输出到本地 `bin/packages/<target>/base/luci-app-nptv6_*_all.ipk`，安装：
 
 ```bash
 scp luci-app-nptv6_*.ipk root@192.168.1.1:/tmp/

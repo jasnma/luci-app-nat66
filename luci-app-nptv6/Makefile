@@ -7,6 +7,8 @@ PKG_RELEASE:=1
 PKG_LICENSE:=GPL-3.0-or-later
 PKG_MAINTAINER:=jasn
 
+include $(INCLUDE_DIR)/package.mk
+
 define Package/luci-app-nptv6
   SUBMENU:=3. Applications
   SECTION:=admin
@@ -65,4 +67,4 @@ fi
 exit 0
 endef
 
-include $(INCLUDE_DIR)/package.mk
+$(eval $(call BuildPackage,luci-app-nptv6))

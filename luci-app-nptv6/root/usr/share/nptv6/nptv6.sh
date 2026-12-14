@@ -100,7 +100,8 @@ nft add chain inet fw4 dstnpt
 eval "nft add rule inet fw4 dstnpt dnat ip6 prefix to ip6 daddr map { ${DNAT_MAP_ITEMS} }"
 
 # 2. Outbound SNAT (LAN -> WAN) - 单条映射规则 + ULA 兜底伪装
-eval "nft add rule inet fw4 srcnat_wan snat ip6 prefix to ip6 saddr map { ${SNAT_MAP_ITEMS} }"
+# 用 insert 置于链首，确保 NPT 映射先于 fw4 自身的区域伪装规则（含 masq6）执行
+eval "nft insert rule inet fw4 srcnat_wan snat ip6 prefix to ip6 saddr map { ${SNAT_MAP_ITEMS} }"
 nft add rule inet fw4 srcnat_wan ip6 saddr fc00::/7 masquerade
 
 # 3. Inbound DNAT (WAN -> LAN)
