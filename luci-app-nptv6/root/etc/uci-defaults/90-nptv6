@@ -5,7 +5,12 @@ if [ -z "$(uci -q get firewall.nptv6_include)" ]; then
 	uci -q set firewall.nptv6_include=include
 	uci -q set firewall.nptv6_include.type='script'
 	uci -q set firewall.nptv6_include.path='/usr/share/nptv6/nptv6.sh'
-	uci -q set firewall.nptv6_include.reload='1'
+	# 旧版 C 实现 fw4（≤24.10）：热插拔触发的 reload 只重跑 reload=1 的 include；
+	# 新版 ucode 实现（25.12+）已移除该选项，每次渲染总会执行 script include，
+	# 声明反而会报 "option 'reload' is not supported by fw4"
+	if [ ! -e /usr/share/firewall4/main.uc ]; then
+		uci -q set firewall.nptv6_include.reload='1'
+	fi
 	uci -q commit firewall
 fi
 

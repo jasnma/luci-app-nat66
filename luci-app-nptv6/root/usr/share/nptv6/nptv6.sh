@@ -62,7 +62,17 @@ while true; do
         echo "nptv6: 偏移 ${OFFSET} 超出第 4 组范围，跳过" >&2
         continue
     fi
-    if [ "$FREE_BITS" -lt 16 ] && [ $((16#$OFFSET)) -ge $((1 << FREE_BITS)) ]; then
+    # busybox ash 不支持 $((16#xx)) 的 bash 进制写法，用 awk 手工转十进制
+    off_dec=$(awk -v h="$OFFSET" 'BEGIN {
+        n = 0
+        for (i = 1; i <= length(h); i++) {
+            d = index("0123456789ABCDEF", toupper(substr(h, i, 1))) - 1
+            if (d < 0) { print -1; exit }
+            n = n * 16 + d
+        }
+        print n
+    }')
+    if [ "$FREE_BITS" -lt 16 ] && [ "$off_dec" -ge $((1 << FREE_BITS)) ]; then
         echo "nptv6: 偏移 ${OFFSET} 超出 ${WAN_PFX} 可派生范围，跳过" >&2
         continue
     fi

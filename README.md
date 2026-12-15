@@ -21,7 +21,10 @@
 
 ## 工作原理
 
-规则通过 firewall include（`type=script, reload=1`）注入 fw4，在每次防火墙重载时重建：
+规则通过 firewall include（`type=script`）注入 fw4，在每次防火墙重载时重建
+（新版 ucode fw4 已移除 `reload` 选项且每次渲染总会执行 script include；
+旧版 C fw4 ≤24.10 热插拔重载只执行 `reload=1` 的 include，安装脚本会探测
+`/usr/share/firewall4/main.uc` 是否存在来自动决定是否写入该选项）：
 
 | 链 | 规则 |
 |---|---|
@@ -66,33 +69,59 @@ config subnet                   # 可多条，界面「子网映射列表」增�
 
 **方式 A：OpenWrt SDK 编译**（macOS 建议用 Docker）：
 
+先确认设备包管理器代际——**23.05 / 24.10 正式版用 opkg（v1 格式 `.ipk`），
+25.12 起改用 apk（v2 格式 `.apk`）**，两种格式互不兼容：apk 装 v1 包会报
+`v2 package format error`，opkg 也装不了 v2 包。在设备上执行
+`cat /etc/openwrt_release` 确认后，选择**同代**的 SDK 编译。
+
+以 25.12（apk）为例，使用常驻容器（SDK 缓存在容器内，避免每次重下 230MB）：
+
 ```bash
-docker run --rm \
-  -v "$(pwd)/luci-app-nptv6:/builder/package/luci-app-nptv6" \
-  -v "$(pwd)/bin:/builder/bin" \
-  openwrt/sdk:ipq40xx-generic-23.05.6 \
-  bash -c "make defconfig >/dev/null 2>&1; make package/luci-app-nptv6/compile V=s"
+# 一次性初始化
+docker run -d --name nptbuild \
+  -v "$(pwd)/luci-app-nptv6:/src/luci-app-nptv6:ro" \
+  -v "$(pwd)/bin:/out" \
+  openwrt/sdk:bcm27xx-bcm2709-openwrt-25.12 sleep infinity
+docker exec nptbuild bash -c '/builder/setup.sh && make defconfig'
+
+# 每次改完代码后重编译
+docker exec nptbuild bash -c 'rm -rf /builder/package/luci-app-nptv6 \
+  && cp -r /src/luci-app-nptv6 /builder/package/ \
+  && make package/luci-app-nptv6/compile V=s \
+  && cp /builder/bin/packages/arm_cortex-a7_neon-vfpv4/base/*.apk \
+       /out/packages/arm_cortex-a7_neon-vfpv4/base/'
 ```
 
 说明：
 
-- 镜像为 `openwrt/sdk`，tag 按「target-版本」命名（如 `ipq40xx-generic-23.05.6`），
+- 镜像为 `openwrt/sdk`，tag 按「target-版本」命名（如 `bcm27xx-bcm2709-openwrt-25.12`），
   可在路由器上 `cat /etc/openwrt_release` 查看 `DISTRIB_TARGET` 后选择对应 tag。
-- SDK 根目录是容器内的 `/builder`（不是 `/home/builder/sdk`）。
+- 25.12 起的 SDK 镜像是**引导容器**：镜像内只有 `setup.sh`，需先运行它下载并解压真正的 SDK，
+  否则 `make` 会报 `No rule to make target`。
+- 容器以非 root 用户 `buildbot` 运行。**不能**把宿主目录直接挂载到 `/builder/package/xxx`——
+  镜像里该父目录不存在，Docker 会以 root 创建它，导致 SDK 解压时权限拒绝。
+  正确做法是挂到 `/src` 等其它路径，解压完 SDK 后再拷进 `package/`。
 - `make defconfig` 用于非交互生成 `.config`，否则 SDK 会尝试启动交互式 menuconfig 而失败。
-- 本包 `PKGARCH:=all`，任意 target 的 SDK 均可编译出通用 ipk。
+- 本包 `PKGARCH:=all`，任意 target 的 SDK 均可编译出通用包。
+- 若设备仍是 23.05 / 24.10（opkg），用对应旧版镜像（如 `openwrt/sdk:ipq40xx-generic-23.05.6`），
+  旧镜像 SDK 已预解压，可直接挂到 `/builder/package/` 编译，产物为 `.ipk`。
 
-产物输出到本地 `bin/packages/<target>/base/luci-app-nptv6_*_all.ipk`，安装：
+产物输出到本地 `bin/packages/<arch>/base/luci-app-nptv6-<版本>-r<release>.apk`，安装：
 
 ```bash
-scp luci-app-nptv6_*.ipk root@192.168.1.1:/tmp/
-ssh root@192.168.1.1 "opkg install /tmp/luci-app-nptv6_*.ipk"
+scp bin/packages/arm_cortex-a7_neon-vfpv4/base/luci-app-nptv6-*.apk root@192.168.1.1:/tmp/
+ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nptv6-*.apk"
 ```
 
 **方式 B：整机构建**：将 `luci-app-nptv6/` 放入源码树 `package/` 后随固件编译，或加入本地 feed。
 
-依赖 `luci-base`、`luci-lua-runtime`、`fw4`、`owipcalc` 会随包自动安装
-（多数官方镜像已自带 owipcalc）。
+依赖 `luci-base`、`luci-lua-runtime`、`luci-compat`、`owipcalc` 会由 apk 从
+`/etc/apk/repositories` 配置的仓库自动安装（多数官方镜像已自带 owipcalc）。
+注意 LuCI ucode 化拆分后，CBI 框架（`luci.cbi` 及 `view/cbi` 模板）位于
+`luci-compat` 包，传统 Lua CBI 应用必须显式依赖它，否则打开页面会报
+`module 'luci.cbi' not found`。
+运行时所需的 `fw4`/nftables 不声明为包依赖——设备固件通常已内置，
+自制镜像场景下 apk 数据库可能没有 fw4 包记录，声明依赖反而会导致安装失败。
 
 ### 界面配置
 
@@ -118,7 +147,7 @@ ip -6 route get 2400:3200::1
 ### 卸载
 
 ```sh
-opkg remove luci-app-nptv6   # prerm 会自动删除 firewall.nptv6_include
+apk del luci-app-nptv6   # pre-deinstall 会自动删除 firewall.nptv6_include
 ```
 
 ## 注意事项
@@ -130,7 +159,7 @@ opkg remove luci-app-nptv6   # prerm 会自动删除 firewall.nptv6_include
   越界条目在重载时被跳过并输出日志（logread 可见）。
 - **sysupgrade**：`/etc/config/nptv6` 为 conffile、脚本本体经 keep.d 进入备份清单，
   即使恢复后包自动重装失败（离线/源缺包/自建包不在 feed），NPT 规则仍可正常恢复生效；
-  但 LuCI 界面文件不在备份范围，需重装包恢复。建议将本包做成可访问的 opkg feed 以获得完整恢复能力。
+  但 LuCI 界面文件不在备份范围，需重装包恢复。建议将本包做成可访问的 apk feed 以获得完整恢复能力。
 - **旧脚本迁移**：若之前手动在 `/etc/config/firewall` 添加过指向旧 `nptv6.sh` 的 include，
   请先删除该条目，避免规则重复。
 

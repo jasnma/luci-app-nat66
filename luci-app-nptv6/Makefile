@@ -14,7 +14,7 @@ define Package/luci-app-nptv6
   SECTION:=admin
   CATEGORY:=Administration
   TITLE:=LuCI interface for ULA NPTv6
-  DEPENDS:=+luci-base +luci-lua-runtime +fw4 +owipcalc
+  DEPENDS:=+luci-base +luci-lua-runtime +luci-compat +owipcalc
   PKGARCH:=all
 endef
 
@@ -51,7 +51,7 @@ endef
 
 define Package/luci-app-nptv6/postinst
 #!/bin/sh
-if [ -z "$${IPKG_INSTROOT}" ]; then
+if [ -z "$${IPKG_INSTROOT}" ] && [ -f /etc/uci-defaults/90-nptv6 ]; then
 	. /etc/uci-defaults/90-nptv6
 	rm -f /etc/uci-defaults/90-nptv6
 fi

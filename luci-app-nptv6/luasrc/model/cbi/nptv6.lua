@@ -132,12 +132,13 @@ local preview_js = ""
 if wan_pre then
 	preview_js = string.format(
 		"<script>(function(){var PRE='%x:%x:%x',G4=%d,MAX=%s;" ..
+		"function st(e,t){if(e.textContent!==t)e.textContent=t;}" ..
 		"function upd(i){var tr=i.closest&&i.closest('tr');if(!tr)return;" ..
 		"var s=tr.querySelector('.nptv6-derived');if(!s)return;" ..
 		"var v=(i.value||'').trim();" ..
-		"if(!/^[0-9a-fA-F]{1,4}$/.test(v)){s.textContent='—';s.style.color='';return;}" ..
+		"if(!/^[0-9a-fA-F]{1,4}$/.test(v)){st(s,'—');s.style.color='';return;}" ..
 		"var n=parseInt(v,16);" ..
-		"s.textContent=PRE+':'+((G4+n)%%65536).toString(16)+'::/64';" ..
+		"st(s,PRE+':'+((G4+n)%%65536).toString(16)+'::/64');" ..
 		"s.style.color=(MAX!==null&&n>MAX)?'#c44040':'';}" ..
 		"function all(){var l=document.querySelectorAll('input[name$=\".offset\"]');" ..
 		"for(var k=0;k<l.length;k++)upd(l[k]);}" ..
