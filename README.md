@@ -11,8 +11,7 @@
 - **多子网批量映射**：按「子网偏移 ID」从 ULA 前缀与 WAN 公网前缀各自派生 /64，
   生成双向映射表（SNAT: LAN→WAN，DNAT: WAN→LAN），每个子网一条 map 元素，规则总量不随子网数增长。
 - **WAN 接口自动探测或手动指定**：默认通过 `network_find_wan6` 探测，可在界面改选其它接口。
-- **ULA 前缀自动读取，可按子网覆盖**：默认使用 `network.globals.ula_prefix`，
-  每个子网可单独填写前缀覆盖，留空自动。
+- **ULA 前缀自动读取**：使用 `network.globals.ula_prefix`，在 LuCI 网络设置中维护。
 - **内网回流（Hairpin）支持**：内网互访公网前缀时，命中回流集合的流量打上防火墙标记
   （默认 `0xf0`，可配置以避开其它标记占用），走 DNAT + 伪装，实现内网用公网地址互访。
 - **ULA 兜底伪装**：未命中映射表的 `fc00::/7` 出站流量统一 masquerade，避免泄露 ULA。
@@ -62,7 +61,6 @@ config global 'global'
 # 默认不含子网条目，需在界面「子网映射列表」点「添加」创建，可多条：
 config subnet
     option offset 'A'           # 子网偏移 ID，十六进制，最长 4 位
-    option ula_prefix ''        # 留空自动使用 network.globals.ula_prefix
 ```
 
 ## 版本兼容性
@@ -86,7 +84,37 @@ config subnet
 
 ### 安装
 
-**方式 A：OpenWrt SDK 编译**（macOS 建议用 Docker）：
+**方式 A：从 GitHub Releases 下载安装**（推荐，无需编译）：
+
+打开 [Releases 页面](https://github.com/jasnma/luci-app-nptv6/releases/latest)，
+按设备 OpenWrt 大版本选择对应产物（均为 `_all` 架构通用包，文件名中的
+`x86-64` 只是构建所用 SDK 的 target，与设备架构无关）：
+
+| 设备版本 | 下载文件 | 安装命令 |
+|---|---|---|
+| 25.12+ | `luci-app-nptv6-25.12-…-<版本>-r<release>.apk` | `apk add --allow-untrusted` |
+| 24.10 | `luci-app-nptv6-24.10-…_<版本>-r<release>.ipk` | `opkg install` |
+| 23.05 | `luci-app-nptv6-23.05-…_<版本>-<release>.ipk` | `opkg install` |
+
+设备能直连 GitHub 时，可在路由器上直接下载安装（以 25.12 的 v0.0.2 为例）：
+
+```sh
+wget-ssl -O /tmp/luci-app-nptv6.apk \
+  https://github.com/jasnma/luci-app-nptv6/releases/download/v0.0.2/luci-app-nptv6-25.12-x86-64-luci-app-nptv6-0.0.2-r1.apk
+apk add --allow-untrusted /tmp/luci-app-nptv6.apk
+```
+
+设备无法访问 GitHub 时，先在电脑浏览器下载对应文件，再传到路由器安装：
+
+```bash
+scp luci-app-nptv6-25.12-*.apk root@192.168.1.1:/tmp/
+ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nptv6-*.apk"
+```
+
+23.05 / 24.10 改用 `opkg install /tmp/luci-app-nptv6*.ipk`。
+注意 v1（`.ipk`）/ v2（`.apk`）包格式互不兼容，装错会报 `v2 package format error`。
+
+**方式 B：OpenWrt SDK 编译**（想改代码或 Releases 无对应版本时；macOS 建议用 Docker）：
 
 先确认设备包管理器代际——**23.05 / 24.10 正式版用 opkg（v1 格式 `.ipk`），
 25.12 起改用 apk（v2 格式 `.apk`）**，两种格式互不兼容：apk 装 v1 包会报
@@ -96,7 +124,8 @@ config subnet
 GitHub Actions 会在 `main` 分支推送、PR 和手动触发时分别构建 23.05、24.10
 （产物为 `.ipk`）和 25.12（产物为 `.apk`）；可从对应 workflow run 的 Artifacts
 下载 `luci-app-nptv6-<版本>-x86-64`。推送 `v` 开头的标签（如 `v1.0.0`）时，
-所有版本构建成功后还会自动创建同名 GitHub Release，并附上按 OpenWrt 版本区分命名的安装包。
+所有版本构建成功后还会自动创建同名 GitHub Release，并附上按 OpenWrt 版本区分命名的安装包
+（即方式 A 中下载的来源）。
 25.12 使用固定的 `25.12.6` SDK 镜像，避免跟随 snapshot 时遇到校验文件同步造成的签名不匹配。
 
 以 25.12（apk）为例，使用常驻容器（SDK 缓存在容器内，避免每次重下 230MB）：
@@ -138,7 +167,7 @@ scp bin/packages/arm_cortex-a7_neon-vfpv4/base/luci-app-nptv6-*.apk root@192.168
 ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nptv6-*.apk"
 ```
 
-**方式 B：整机构建**：将 `luci-app-nptv6/` 放入源码树 `package/` 后随固件编译，或加入本地 feed。
+**方式 C：整机构建**：将 `luci-app-nptv6/` 放入源码树 `package/` 后随固件编译，或加入本地 feed。
 
 依赖 `luci-base`、`luci-lua-runtime`、`luci-compat`、`owipcalc` 会由 apk 从
 `/etc/apk/repositories` 配置的仓库自动安装（多数官方镜像已自带 owipcalc）。
@@ -153,8 +182,8 @@ ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nptv6-*.apk"
 1. LuCI → **网络 → ULA NPTv6**。
 2. 全局设置：确认「启用」；WAN 接口保持「自动探测」或手动指定；
    如有其它插件占用 `0xf0` 标记，修改「回流标记」。
-3. 子网映射列表：逐条添加偏移 ID（如 `A`、`0A`、`FF`）；
-   某子网使用了独立 ULA 前缀时在该行填写覆盖值，否则留空。
+3. 子网映射列表：逐条添加偏移 ID（如 `A`、`0A`、`FF`），
+   ULA /64 与公网 /64 两列实时预览自动派生结果。
 4. 保存并应用——插件会自动执行 `firewall reload` 使规则生效。
    生效链路有两条：CBI 页面的 `on_after_commit` 钩子（25.12 起 luci-compat 的
    `Map:parse()` 不再调用 `Map:commit()`，旧式 commit 覆盖会静默失效，
