@@ -202,10 +202,13 @@ if wan_pre or global_ula then
 		js_wan, global_ula or "")
 end
 
--- 表格固定布局：各列等宽，输入框撑满单元格
+-- 表格固定布局：数据列等宽、输入框撑满单元格；末列（删除按钮）按文案宽度收缩
 local col_css = "<style>" ..
 	"table.cbi-section-table{table-layout:fixed}" ..
 	"input[name$=\".offset\"],input[name$=\".ula_prefix\"]{width:100%;box-sizing:border-box}" ..
+	"table.cbi-section-table:has(.cbi-button-remove) th:last-child," ..
+	"table.cbi-section-table:has(.cbi-button-remove) td:last-child{width:7em}" ..
+	"table.cbi-section-table .cbi-button-remove{width:auto;white-space:nowrap}" ..
 	"</style>"
 
 s = m:section(TypedSection, "subnet", translate("子网映射列表"),
