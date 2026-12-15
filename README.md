@@ -96,6 +96,7 @@ GitHub Actions 会在 `main` 分支推送、PR 和手动触发时分别构建 23
 （产物为 `.ipk`）和 25.12（产物为 `.apk`）；可从对应 workflow run 的 Artifacts
 下载 `luci-app-nptv6-<版本>-x86-64`。推送 `v` 开头的标签（如 `v1.0.0`）时，
 所有版本构建成功后还会自动创建同名 GitHub Release，并附上按 OpenWrt 版本区分命名的安装包。
+25.12 使用固定的 `25.12.6` SDK 镜像，避免跟随 snapshot 时遇到校验文件同步造成的签名不匹配。
 
 以 25.12（apk）为例，使用常驻容器（SDK 缓存在容器内，避免每次重下 230MB）：
 
