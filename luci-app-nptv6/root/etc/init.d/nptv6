@@ -1,0 +1,23 @@
+#!/bin/sh /etc/rc.common
+
+# 纯触发器服务：nptv6 配置变化（LuCI 应用变更时发出 config.change 事件）
+# 即重载防火墙，使 include 脚本重建 NPT 规则。
+# 覆盖"保存 → 顶部横幅应用"等不经过 CBI 页面内 reload 的路径。
+START=96
+STOP=10
+
+start() {
+	return 0
+}
+
+stop() {
+	return 0
+}
+
+reload() {
+	/etc/init.d/firewall reload
+}
+
+service_triggers() {
+	procd_add_reload_trigger "nptv6"
+}

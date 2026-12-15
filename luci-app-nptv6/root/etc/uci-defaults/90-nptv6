@@ -14,4 +14,9 @@ if [ -z "$(uci -q get firewall.nptv6_include)" ]; then
 	uci -q commit firewall
 fi
 
+# 启用 nptv6 触发器服务，使配置变更应用后自动重载防火墙
+if [ -x /etc/init.d/nptv6 ]; then
+	/etc/init.d/nptv6 enable
+fi
+
 exit 0

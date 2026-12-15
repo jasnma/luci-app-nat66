@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-nptv6
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_LICENSE:=GPL-3.0-or-later
 PKG_MAINTAINER:=jasn
@@ -36,6 +36,7 @@ define Package/luci-app-nptv6/install
 	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/model/cbi
 	$(INSTALL_DIR) $(1)/usr/share/nptv6
 	$(INSTALL_DIR) $(1)/etc/config
+	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./luasrc/controller/nptv6.lua \
@@ -43,6 +44,7 @@ define Package/luci-app-nptv6/install
 	$(INSTALL_DATA) ./luasrc/model/cbi/nptv6.lua \
 		$(1)/usr/lib/lua/luci/model/cbi/
 	$(INSTALL_BIN) ./root/usr/share/nptv6/nptv6.sh $(1)/usr/share/nptv6/
+	$(INSTALL_BIN) ./root/etc/init.d/nptv6 $(1)/etc/init.d/
 	$(INSTALL_DATA) ./root/lib/upgrade/keep.d/luci-app-nptv6 \
 		$(1)/lib/upgrade/keep.d/
 	$(INSTALL_CONF) ./root/etc/config/nptv6 $(1)/etc/config/
@@ -55,14 +57,19 @@ if [ -z "$${IPKG_INSTROOT}" ] && [ -f /etc/uci-defaults/90-nptv6 ]; then
 	. /etc/uci-defaults/90-nptv6
 	rm -f /etc/uci-defaults/90-nptv6
 fi
+if [ -z "$${IPKG_INSTROOT}" ] && [ -x /etc/init.d/nptv6 ]; then
+	/etc/init.d/nptv6 enable
+fi
 exit 0
 endef
 
 define Package/luci-app-nptv6/prerm
 #!/bin/sh
 if [ -z "$${IPKG_INSTROOT}" ]; then
+	[ -x /etc/init.d/nptv6 ] && /etc/init.d/nptv6 disable
 	uci -q delete firewall.nptv6_include
 	uci -q commit firewall
+	/etc/init.d/firewall reload >/dev/null 2>&1
 fi
 exit 0
 endef

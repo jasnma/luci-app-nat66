@@ -32,13 +32,13 @@ local m = Map("nptv6", translate("ULA NPTv6"),
 	translate("通过 fw4 nftables 前缀映射实现 ULA 网络地址转换（NPT）。" ..
 		"保存后自动重载防火墙使规则生效。"))
 
--- 保存后触发 firewall reload，使 include 脚本重建 NPT 规则
-function m.commit(self, ...)
-	local res = luci.cbi.Map.commit(self, ...)
-	if res then
-		luci.util.exec("/etc/init.d/firewall reload >/dev/null 2>&1")
-	end
-	return res
+-- 保存后触发 firewall reload，使 include 脚本重建 NPT 规则。
+-- 注意：25.12 起 luci-compat 的 Map:parse() 不再调用 Map:commit()，
+-- 而是直接 uci:commit 并走 on_after_commit 钩子；apply_on_parse=false
+-- 确保钩子执行时配置已落盘，reload 读到的是新值
+m.apply_on_parse = false
+function m.on_after_commit(self)
+	luci.util.exec("/etc/init.d/firewall reload >/dev/null 2>&1")
 end
 
 --------------------------------------------------------------------

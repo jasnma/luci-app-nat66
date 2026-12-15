@@ -45,6 +45,7 @@ luci-app-nptv6/
 │   └── model/cbi/nptv6.lua           # CBI 配置界面
 └── root/
     ├── etc/config/nptv6              # UCI 默认配置
+    ├── etc/init.d/nptv6              # 纯触发器脚本：nptv6 配置变更 → firewall reload
     ├── etc/uci-defaults/90-nptv6     # 安装时注册 firewall include（幂等）
     ├── lib/upgrade/keep.d/...        # sysupgrade 备份清单（含脚本本体）
     └── usr/share/nptv6/nptv6.sh      # fw4 include 脚本，运行时读 UCI 生成规则
@@ -131,6 +132,11 @@ ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nptv6-*.apk"
 3. 子网映射列表：逐条添加偏移 ID（如 `A`、`0A`、`FF`）；
    某子网使用了独立 ULA 前缀时在该行填写覆盖值，否则留空。
 4. 保存并应用——插件会自动执行 `firewall reload` 使规则生效。
+   生效链路有两条：CBI 页面的 `on_after_commit` 钩子（25.12 起 luci-compat 的
+   `Map:parse()` 不再调用 `Map:commit()`，旧式 commit 覆盖会静默失效，
+   故改用钩子并设 `apply_on_parse=false` 保证配置先落盘）；以及 `/etc/init.d/nptv6`
+   注册的 procd 触发器（`config.change` 事件携带 nptv6 包名时重载防火墙），
+   覆盖「保存 → 顶部横幅应用」等不经过页面内钩子的路径。
 
 ### 验证
 
@@ -147,7 +153,7 @@ ip -6 route get 2400:3200::1
 ### 卸载
 
 ```sh
-apk del luci-app-nptv6   # pre-deinstall 会自动删除 firewall.nptv6_include
+apk del luci-app-nptv6   # pre-deinstall 会禁用触发器、删除 firewall.nptv6_include 并重载防火墙
 ```
 
 ## 注意事项
