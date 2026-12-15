@@ -1,0 +1,67 @@
+name: Build LuCI package
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: OpenWrt ${{ matrix.version }} / ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: "25.12"
+            target: "x86-64"
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check package scripts
+        run: |
+          sh -n luci-app-nptv6/root/usr/share/nptv6/nptv6.sh
+          sh -n luci-app-nptv6/root/etc/init.d/nptv6
+          sh -n luci-app-nptv6/root/etc/uci-defaults/90-nptv6
+          sh -n luci-app-nptv6/root/lib/upgrade/keep.d/luci-app-nptv6
+
+      - name: Start OpenWrt SDK
+        run: |
+          docker run -d --name nptbuild \
+            -v "$GITHUB_WORKSPACE/luci-app-nptv6:/src/luci-app-nptv6:ro" \
+            "openwrt/sdk:${{ matrix.target }}-openwrt-${{ matrix.version }}" \
+            sleep infinity
+
+      - name: Initialize SDK
+        run: |
+          docker exec nptbuild bash -lc '/builder/setup.sh && make defconfig'
+
+      - name: Build package
+        run: |
+          docker exec nptbuild bash -lc '\
+            rm -rf /builder/package/luci-app-nptv6 && \
+            cp -a /src/luci-app-nptv6 /builder/package/luci-app-nptv6 && \
+            make package/luci-app-nptv6/compile V=s'
+
+      - name: Collect package
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/bin"
+          package_path="$(docker exec nptbuild bash -lc \
+            'find /builder/bin/packages -type f \( -name "luci-app-nptv6-*.apk" -o -name "luci-app-nptv6-*.ipk" \) -print -quit')"
+          if [ -z "$package_path" ]; then
+            echo "No luci-app-nptv6 package was produced by the SDK" >&2
+            exit 1
+          fi
+          docker cp "nptbuild:$package_path" "$GITHUB_WORKSPACE/bin/"
+          test -s "$GITHUB_WORKSPACE/bin/${package_path##*/}"
+
+      - name: Upload package
+        uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-nptv6-${{ matrix.version }}-${{ matrix.target }}
+          path: bin/
+          if-no-files-found: error
