@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
   pull_request:
   workflow_dispatch:
 
@@ -15,8 +17,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - version: "23.05"
+            target: "x86-64"
+            sdk_image: "x86-64-23.05.6"
+          - version: "24.10"
+            target: "x86-64"
+            sdk_image: "x86-64-24.10.8"
           - version: "25.12"
             target: "x86-64"
+            sdk_image: "x86-64-v25.12.6"
 
     steps:
       - name: Check out source
@@ -33,12 +42,13 @@ jobs:
         run: |
           docker run -d --name nptbuild \
             -v "$GITHUB_WORKSPACE/luci-app-nptv6:/src/luci-app-nptv6:ro" \
-            "openwrt/sdk:${{ matrix.target }}-openwrt-${{ matrix.version }}" \
+            "openwrt/sdk:${{ matrix.sdk_image }}" \
             sleep infinity
 
       - name: Initialize SDK
         run: |
-          docker exec nptbuild bash -lc '/builder/setup.sh && make defconfig'
+          docker exec nptbuild bash -lc \
+            'if [ -x /builder/setup.sh ]; then /builder/setup.sh; fi && make defconfig'
 
       - name: Build package
         run: |
@@ -51,7 +61,7 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/bin"
           package_path="$(docker exec nptbuild bash -lc \
-            'find /builder/bin/packages -type f \( -name "luci-app-nptv6-*.apk" -o -name "luci-app-nptv6-*.ipk" \) -print -quit')"
+            'find /builder/bin/packages -type f \( -name "luci-app-nptv6-*.apk" -o -name "luci-app-nptv6_*.ipk" \) -print -quit')"
           if [ -z "$package_path" ]; then
             echo "No luci-app-nptv6 package was produced by the SDK" >&2
             exit 1
@@ -65,3 +75,37 @@ jobs:
           name: luci-app-nptv6-${{ matrix.version }}-${{ matrix.target }}
           path: bin/
           if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: downloaded
+
+      - name: Prepare release assets
+        run: |
+          mkdir -p release-assets
+          find downloaded -type f \( -name "luci-app-nptv6-*.apk" -o -name "luci-app-nptv6_*.ipk" \) -print0 |
+            while IFS= read -r -d '' package; do
+              artifact="${package#downloaded/}"
+              artifact="${artifact%%/*}"
+              cp "$package" "release-assets/${artifact}-$(basename "$package")"
+            done
+          test -n "$(find release-assets -maxdepth 1 -type f -print -quit)"
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes
