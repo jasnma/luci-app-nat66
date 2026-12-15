@@ -52,12 +52,25 @@ o.rmempty = false
 o = s:option(ListValue, "wan", translate("WAN 接口"),
 	translate("留空则通过 network_find_wan6 自动探测；如有需要可手动指定其它接口。"))
 o:value("", translate("自动探测") .. (wan6 and string.format("（当前: %s）", wan6) or ""))
+local listed = {}
+local function iface_label(name)
+	return name .. (name == wan6 and "  ★ " .. translate("当前 WAN6") or "")
+end
 uci:foreach("network", "interface", function(sec)
 	if sec[".name"] ~= "loopback" and sec.proto ~= "loopback" then
-		o:value(sec[".name"], sec[".name"] ..
-			(sec[".name"] == wan6 and "  ★ " .. translate("当前 WAN6") or ""))
+		listed[sec[".name"]] = true
+		o:value(sec[".name"], iface_label(sec[".name"]))
 	end
 end)
+-- netifd 运行时动态创建虚拟接口（如 dhcpv6 派生的 wan_6），不在 /etc/config/network 中，需补充枚举
+local ubus_out = luci.util.exec("ubus -S list 'network.interface.*' 2>/dev/null")
+if ubus_out then
+	for name in ubus_out:gmatch("network%.interface%.([%w_%-%.]+)") do
+		if not listed[name] and name ~= "loopback" then
+			o:value(name, iface_label(name) .. " (" .. translate("动态") .. ")")
+		end
+	end
+end
 o.rmempty = true
 
 o = s:option(Value, "hairpin_mark", translate("回流标记"),
@@ -99,6 +112,8 @@ local function expand6(addr)
 	return h
 end
 
+local global_ula = uci:get("network", "globals", "ula_prefix")
+
 local wan_pre, wan_g4
 if wan_pfx then
 	local g = expand6(wan_pfx:match("^([%x:]+)"))
@@ -118,6 +133,20 @@ local function derive_wan(off)
 		(wan_g4 + tonumber(off, 16)) % 0x10000)
 end
 
+-- 与 nptv6.sh 一致：ULA 前缀第 4 组加偏移派生 /64，子网未填时回退全局 ULA
+local function derive_ula(off, ula)
+	if not (off and off:match("^[0-9a-fA-F]+$") and #off <= 4) then
+		return nil
+	end
+	ula = (ula and ula ~= "") and ula or global_ula
+	if not ula then return nil end
+	local g = expand6(ula:match("^([%x:]+)"))
+	if not g then return nil end
+	return string.format("%x:%x:%x:%x::/64",
+		tonumber(g[1], 16), tonumber(g[2], 16), tonumber(g[3], 16),
+		((tonumber(g[4], 16) or 0) + tonumber(off, 16)) % 0x10000)
+end
+
 local range_hint
 if max_offset then
 	range_hint = string.format(
@@ -127,32 +156,61 @@ else
 	range_hint = translate("尚未探测到 WAN 的 IPv6 前缀（拨号可能未完成），本次无法校验偏移 ID 范围。")
 end
 
--- 浏览器端实时预览脚本：随偏移输入刷新派生公网 /64，超范围标红
+-- 浏览器端实时预览脚本：随偏移/ULA 输入刷新派生公网与 ULA /64，超范围标红
 local preview_js = ""
-if wan_pre then
+if wan_pre or global_ula then
+	local js_wan = "null"
+	if wan_pre then
+		js_wan = string.format("{P:'%x:%x:%x',G:%d,M:%s}",
+			wan_pre[1], wan_pre[2], wan_pre[3], wan_g4,
+			max_offset and string.format("%d", math.floor(max_offset)) or "null")
+	end
 	preview_js = string.format(
-		"<script>(function(){var PRE='%x:%x:%x',G4=%d,MAX=%s;" ..
+		"<script>(function(){var WAN=%s,GULA='%s';" ..
 		"function st(e,t){if(e.textContent!==t)e.textContent=t;}" ..
-		"function upd(i){var tr=i.closest&&i.closest('tr');if(!tr)return;" ..
+		"function ex6(s){var a=s.split('/')[0],h,t,ab=a.indexOf('::')>=0;" ..
+		"if(ab){var x=a.split('::');h=x[0]?x[0].split(':'):[];t=x[1]?x[1].split(':'):[];}" ..
+		"else{h=a.split(':');t=[];}" ..
+		"if(!ab&&h.length!==8)return null;" ..
+		"if(h.length+t.length>8)return null;" ..
+		"while(h.length+t.length<8)h.push('0');" ..
+		"for(var j=0;j<t.length;j++)h.push(t[j]);return h.slice(0,8);}" ..
+		"function uWan(i){var tr=i.closest&&i.closest('tr');if(!tr)return;" ..
 		"var s=tr.querySelector('.nptv6-derived');if(!s)return;" ..
 		"var v=(i.value||'').trim();" ..
-		"if(!/^[0-9a-fA-F]{1,4}$/.test(v)){st(s,'—');s.style.color='';return;}" ..
+		"if(!WAN||!/^[0-9a-fA-F]{1,4}$/.test(v)){st(s,'—');s.style.color='';return;}" ..
 		"var n=parseInt(v,16);" ..
-		"st(s,PRE+':'+((G4+n)%%65536).toString(16)+'::/64');" ..
-		"s.style.color=(MAX!==null&&n>MAX)?'#c44040':'';}" ..
+		"st(s,WAN.P+':'+((WAN.G+n)%%65536).toString(16)+'::/64');" ..
+		"s.style.color=(WAN.M!==null&&n>WAN.M)?'#c44040':'';}" ..
+		"function uUla(tr){if(!tr)return;var s=tr.querySelector('.nptv6-derived-ula');if(!s)return;" ..
+		"var i=tr.querySelector('input[name$=\".offset\"]');" ..
+		"var u=tr.querySelector('input[name$=\".ula_prefix\"]');" ..
+		"var v=i?(i.value||'').trim():'';" ..
+		"var b=(u?(u.value||'').trim():'')||GULA;" ..
+		"if(!/^[0-9a-fA-F]{1,4}$/.test(v)||!b){st(s,'—');return;}" ..
+		"var g=ex6(b);if(!g){st(s,'—');return;}" ..
+		"st(s,g[0]+':'+g[1]+':'+g[2]+':'+((parseInt(g[3],16)+parseInt(v,16))%%65536).toString(16)+'::/64');}" ..
 		"function all(){var l=document.querySelectorAll('input[name$=\".offset\"]');" ..
-		"for(var k=0;k<l.length;k++)upd(l[k]);}" ..
-		"document.addEventListener('input',function(e){if(e.target&&e.target.name&&/\\.offset$/.test(e.target.name))upd(e.target);});" ..
+		"for(var k=0;k<l.length;k++){uWan(l[k]);uUla(l[k].closest('tr'));}}" ..
+		"document.addEventListener('input',function(e){var t=e.target;" ..
+		"if(!t||!t.name)return;" ..
+		"if(/\\.offset$/.test(t.name)){uWan(t);uUla(t.closest('tr'));}" ..
+		"else if(/\\.ula_prefix$/.test(t.name))uUla(t.closest('tr'));});" ..
 		"try{new MutationObserver(function(m){for(var k=0;k<m.length;k++)if(m[k].addedNodes.length){all();break;}})" ..
 		".observe(document.querySelector('.cbi-section-table')||document.body,{childList:true,subtree:true});}catch(e){}" ..
 		"if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',all);else all();})()</script>",
-		wan_pre[1], wan_pre[2], wan_pre[3], wan_g4,
-		max_offset and string.format("%d", math.floor(max_offset)) or "null")
+		js_wan, global_ula or "")
 end
+
+-- 表格固定布局：各列等宽，输入框撑满单元格
+local col_css = "<style>" ..
+	"table.cbi-section-table{table-layout:fixed}" ..
+	"input[name$=\".offset\"],input[name$=\".ula_prefix\"]{width:100%;box-sizing:border-box}" ..
+	"</style>"
 
 s = m:section(TypedSection, "subnet", translate("子网映射列表"),
 	translate("每个条目按“子网偏移 ID”从 ULA 前缀与 WAN 公网前缀派生出对应的 /64 并建立双向映射。")
-		.. "<br /><em>" .. range_hint .. "</em>" .. preview_js)
+		.. "<br /><em>" .. range_hint .. "</em>" .. col_css .. preview_js)
 s.anonymous = true
 s.addremove = true
 s.template = "cbi/tblsection"
@@ -176,6 +234,14 @@ function o.validate(self, value)
 	return value
 end
 
+o = s:option(DummyValue, "_derived_ula", translate("派生 ULA /64"))
+o.rawhtml = true
+function o.cfgvalue(self, section)
+	local p = derive_ula(uci:get("nptv6", section, "offset"),
+		uci:get("nptv6", section, "ula_prefix"))
+	return '<span class="nptv6-derived-ula">' .. (p or "—") .. "</span>"
+end
+
 o = s:option(DummyValue, "_derived", translate("派生公网 /64"))
 o.rawhtml = true
 function o.cfgvalue(self, section)
@@ -187,7 +253,7 @@ o = s:option(Value, "ula_prefix", translate("ULA 前缀"),
 	translate("留空则自动使用 network.globals 中的 ULA 前缀。"))
 o.optional = true
 o.rmempty = true
-o.placeholder = uci:get("network", "globals", "ula_prefix") or "fd00::/64"
+o.placeholder = global_ula or "fd00::/64"
 function o.validate(self, value)
 	if value == nil or value == "" then
 		return ""
