@@ -31,10 +31,8 @@ jobs:
 
       - name: Start OpenWrt SDK
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/bin"
           docker run -d --name nptbuild \
             -v "$GITHUB_WORKSPACE/luci-app-nptv6:/src/luci-app-nptv6:ro" \
-            -v "$GITHUB_WORKSPACE/bin:/out" \
             "openwrt/sdk:${{ matrix.target }}-openwrt-${{ matrix.version }}" \
             sleep infinity
 
@@ -47,9 +45,19 @@ jobs:
           docker exec nptbuild bash -lc '\
             rm -rf /builder/package/luci-app-nptv6 && \
             cp -a /src/luci-app-nptv6 /builder/package/luci-app-nptv6 && \
-            make package/luci-app-nptv6/compile V=s && \
-            find /builder/bin/packages -type f \( -name "*.apk" -o -name "*.ipk" \) \
-              -exec cp -f {} /out/ \;'
+            make package/luci-app-nptv6/compile V=s'
+
+      - name: Collect package
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/bin"
+          package_path="$(docker exec nptbuild bash -lc \
+            'find /builder/bin/packages -type f \( -name "luci-app-nptv6-*.apk" -o -name "luci-app-nptv6-*.ipk" \) -print -quit')"
+          if [ -z "$package_path" ]; then
+            echo "No luci-app-nptv6 package was produced by the SDK" >&2
+            exit 1
+          fi
+          docker cp "nptbuild:$package_path" "$GITHUB_WORKSPACE/bin/"
+          test -s "$GITHUB_WORKSPACE/bin/${package_path##*/}"
 
       - name: Upload package
         uses: actions/upload-artifact@v4
