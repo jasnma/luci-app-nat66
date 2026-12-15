@@ -15,8 +15,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - version: "23.05"
+            target: "x86-64"
+            sdk_image: "x86-64-23.05.6"
+          - version: "24.10"
+            target: "x86-64"
+            sdk_image: "x86-64-24.10.8"
           - version: "25.12"
             target: "x86-64"
+            sdk_image: "x86-64-openwrt-25.12"
 
     steps:
       - name: Check out source
@@ -33,12 +40,13 @@ jobs:
         run: |
           docker run -d --name nptbuild \
             -v "$GITHUB_WORKSPACE/luci-app-nptv6:/src/luci-app-nptv6:ro" \
-            "openwrt/sdk:${{ matrix.target }}-openwrt-${{ matrix.version }}" \
+            "openwrt/sdk:${{ matrix.sdk_image }}" \
             sleep infinity
 
       - name: Initialize SDK
         run: |
-          docker exec nptbuild bash -lc '/builder/setup.sh && make defconfig'
+          docker exec nptbuild bash -lc \
+            'if [ -x /builder/setup.sh ]; then /builder/setup.sh; fi && make defconfig'
 
       - name: Build package
         run: |
@@ -51,7 +59,7 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/bin"
           package_path="$(docker exec nptbuild bash -lc \
-            'find /builder/bin/packages -type f \( -name "luci-app-nptv6-*.apk" -o -name "luci-app-nptv6-*.ipk" \) -print -quit')"
+            'find /builder/bin/packages -type f \( -name "luci-app-nptv6-*.apk" -o -name "luci-app-nptv6_*.ipk" \) -print -quit')"
           if [ -z "$package_path" ]; then
             echo "No luci-app-nptv6 package was produced by the SDK" >&2
             exit 1

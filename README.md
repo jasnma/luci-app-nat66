@@ -92,6 +92,10 @@ config subnet                   # 可多条，界面「子网映射列表」增�
 `v2 package format error`，opkg 也装不了 v2 包。在设备上执行
 `cat /etc/openwrt_release` 确认后，选择**同代**的 SDK 编译。
 
+GitHub Actions 会在 `main` 分支推送、PR 和手动触发时分别构建 23.05、24.10
+（产物为 `.ipk`）和 25.12（产物为 `.apk`）；可从对应 workflow run 的 Artifacts
+下载 `luci-app-nptv6-<版本>-x86-64`。
+
 以 25.12（apk）为例，使用常驻容器（SDK 缓存在容器内，避免每次重下 230MB）：
 
 ```bash
