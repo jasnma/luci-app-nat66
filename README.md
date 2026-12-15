@@ -64,6 +64,23 @@ config subnet                   # 可多条，界面「子网映射列表」增�
     option ula_prefix ''        # 留空自动使用 network.globals.ula_prefix
 ```
 
+## 版本兼容性
+
+**最低支持 OpenWrt 23.05**，各代际适配情况：
+
+| 版本 | 包格式 | fw4 实现 | LuCI 实现 | 说明 |
+|---|---|---|---|---|
+| 23.05 | opkg（v1 `.ipk`） | C | 纯 Lua | 保存后由 `on_after_commit` 钩子重载防火墙 |
+| 24.10 | opkg（v1 `.ipk`） | C | ucode + luci-compat | 与 25.12 同走 luci-compat 的钩子流程 |
+| 25.12+ | apk（v2 `.apk`） | ucode | ucode + luci-compat | 本包默认目标环境 |
+
+- ≤24.10 的 C 实现 fw4 需要 include 声明 `reload=1` 才能在热插拔重载时执行，
+  安装脚本探测 `/usr/share/firewall4/main.uc` 自动写入；25.12+ 的 ucode fw4
+  不支持该选项，自动跳过。
+- **22.03 及更早不支持**：22.03 仓库缺少本包依赖的 `luci-lua-runtime`；
+  21.02 及更早为 fw3/iptables，规则链模型完全不兼容。
+- 跨代际安装需用对应大版本的 SDK 编译（v1/v2 包格式互不兼容）。
+
 ## 使用方法
 
 ### 安装
