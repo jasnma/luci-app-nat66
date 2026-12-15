@@ -59,7 +59,8 @@ config global 'global'
     option wan ''               # WAN 接口，留空 = network_find_wan6 自动探测
     option hairpin_mark '0xf0'  # 回流标记（高级选项，与其它标记冲突时修改）
 
-config subnet                   # 可多条，界面「子网映射列表」增删
+# 默认不含子网条目，需在界面「子网映射列表」点「添加」创建，可多条：
+config subnet
     option offset 'A'           # 子网偏移 ID，十六进制，最长 4 位
     option ula_prefix ''        # 留空自动使用 network.globals.ula_prefix
 ```
