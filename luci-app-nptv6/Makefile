@@ -38,6 +38,7 @@ define Package/luci-app-nptv6/install
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
+	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./luasrc/controller/nptv6.lua \
 		$(1)/usr/lib/lua/luci/controller/
@@ -49,6 +50,7 @@ define Package/luci-app-nptv6/install
 		$(1)/lib/upgrade/keep.d/
 	$(INSTALL_CONF) ./root/etc/config/nptv6 $(1)/etc/config/
 	$(INSTALL_BIN) ./root/etc/uci-defaults/90-nptv6 $(1)/etc/uci-defaults/
+	$(INSTALL_BIN) ./root/etc/hotplug.d/iface/90-nptv6 $(1)/etc/hotplug.d/iface/
 endef
 
 define Package/luci-app-nptv6/postinst
@@ -69,6 +71,7 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 	[ -x /etc/init.d/nptv6 ] && /etc/init.d/nptv6 disable
 	uci -q delete firewall.nptv6_include
 	uci -q commit firewall
+	rm -f /tmp/nptv6.wan_prefix
 	/etc/init.d/firewall reload >/dev/null 2>&1
 fi
 exit 0

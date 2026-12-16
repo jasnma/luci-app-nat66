@@ -1,0 +1,47 @@
+#!/bin/sh
+# NPTv6 - WAN 前缀变化钩子
+# PD 续约时 netifd 只发出 update/ifupdate 事件，fw4 不会因此重载，
+# 导致 include 脚本生成的 NPT 规则仍绑定旧 WAN 前缀。
+# 这里比较当前前缀与上次记录：ifup 只同步记录（交给 firewall 自身钩子重载），
+# update/ifupdate 且前缀变化时才触发重载，避免重复。
+# 注意：必须兼容 busybox ash，不使用 bash 专属语法。
+
+[ "$ACTION" = "ifup" ] || [ "$ACTION" = "update" ] || [ "$ACTION" = "ifupdate" ] || exit 0
+
+enabled=$(uci -q get nptv6.global.enabled)
+[ "$enabled" = "1" ] || exit 0
+
+WAN_IF=$(uci -q get nptv6.global.wan)
+
+. /lib/functions/network.sh
+network_flush_cache
+if [ -z "$WAN_IF" ]; then
+    network_find_wan6 WAN_IF
+fi
+[ -n "$WAN_IF" ] || exit 0
+
+# 事件接口需为配置的 WAN 本身，或其 wan6 逻辑接口（wan -> wan6 双栈场景）
+[ "$INTERFACE" = "$WAN_IF" ] || [ "$INTERFACE" = "${WAN_IF}6" ] || exit 0
+
+network_get_prefix6 NEW_PFX "$INTERFACE"
+[ -n "$NEW_PFX" ] || exit 0
+
+# 状态记录放在 /tmp，仅用于去重
+STATE=/tmp/nptv6.wan_prefix
+OLD_PFX=$(cat "$STATE" 2>/dev/null)
+
+# ifup 时 firewall 自带的 iface 钩子（20-firewall，先于本脚本执行）
+# 已会重载并取到新前缀，这里只同步记录，避免二次重载
+if [ "$ACTION" = "ifup" ]; then
+    [ "$OLD_PFX" = "$NEW_PFX" ] || echo "$NEW_PFX" > "$STATE"
+    exit 0
+fi
+
+# update/ifupdate（PD 续约）：firewall 自身不响应，前缀变化时补一次重载
+[ "$OLD_PFX" = "$NEW_PFX" ] && exit 0
+echo "$NEW_PFX" > "$STATE"
+
+logger -t nptv6 "WAN 前缀变化 ${OLD_PFX:-none} -> ${NEW_PFX}，重载防火墙重建 NPT 规则"
+/etc/init.d/nptv6 reload
+
+exit 0
