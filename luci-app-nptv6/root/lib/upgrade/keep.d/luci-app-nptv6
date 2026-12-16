@@ -1,1 +1,2 @@
 /usr/share/nptv6/nptv6.sh
+/etc/hotplug.d/iface/90-nptv6
