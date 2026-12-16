@@ -1,10 +1,13 @@
-# NPTv6 — ULA 网络前缀转换（LuCI 插件）
+# luci-app-nat66 — ULA 公网前缀映射 NAT66（LuCI 插件）
 
-基于 OpenWrt fw4（nftables）的 ULA NPT（Network Prefix Translation）方案。
-通过单条 nftables 前缀映射规则，在 ULA 内网前缀与 WAN 公网前缀之间做双向 /64 转换，
+基于 OpenWrt fw4（nftables）的 ULA NAT66 方案。
+通过 nftables 的 snat/dnat 前缀映射规则，在 ULA 内网前缀与 WAN 公网前缀之间做双向 /64 转换，
 让使用 `fd00::/7` 地址的内网子网对外呈现为可路由的公网前缀，同时保留内网地址规划不变。
 
-由早期的独立脚本 `nptv6.sh` 演进为可配置、带 Web 界面的 `luci-app-nptv6` 软件包。
+> **改名说明**：本项目原名 `luci-app-nptv6`。由于实现基于 nftables snat/dnat 地址映射，
+> 并不满足 RFC 8215 对 NPTv6「校验和中性（checksum-neutral）」的要求，故更名为 `luci-app-nat66`。
+
+由早期的独立脚本 `nptv6.sh` 演进为可配置、带 Web 界面的 `luci-app-nat66` 软件包。
 
 ## 功能特性
 
@@ -27,30 +30,30 @@
 
 | 链 | 规则 |
 |---|---|
-| `dstnpt`（新建） | WAN→LAN 的 `dnat ip6 prefix` 映射 |
+| `dstnat66`（新建） | WAN→LAN 的 `dnat ip6 prefix` 映射 |
 | `srcnat_wan` | LAN→WAN 的 `snat ip6 prefix` 映射 + `fc00::/7` masquerade |
-| `dstnat` | 入向：`iifname <WAN设备>` jump dstnpt；回流：`ip6 daddr @NPT6_WAN_PFX` 打标记后 jump dstnpt |
+| `dstnat` | 入向：`iifname <WAN设备>` jump dstnat66；回流：`ip6 daddr @NAT66_WAN_PFX` 打标记后 jump dstnat66 |
 | `srcnat` | 带回流标记的流量 insert jump srcnat_wan |
 
-`NPT6_WAN_PFX` 是 `flags interval` 的命名集合，存放所有派生的 WAN /64，供回流识别。
+`NAT66_WAN_PFX` 是 `flags interval` 的命名集合，存放所有派生的 WAN /64，供回流识别。
 
 ## 包结构
 
 ```
-luci-app-nptv6/
+luci-app-nat66/
 ├── Makefile                          # 独立包 Makefile（不依赖 luci.mk）
 ├── luasrc/
-│   ├── controller/nptv6.lua          # LuCI 入口：网络 → ULA NPTv6
-│   └── model/cbi/nptv6.lua           # CBI 配置界面
+│   ├── controller/nat66.lua          # LuCI 入口：网络 → ULA NAT66
+│   └── model/cbi/nat66.lua           # CBI 配置界面
 └── root/
-    ├── etc/config/nptv6              # UCI 默认配置
-    ├── etc/init.d/nptv6              # 纯触发器脚本：nptv6 配置变更 → firewall reload
-    ├── etc/uci-defaults/90-nptv6     # 安装时注册 firewall include（幂等）
+    ├── etc/config/nat66              # UCI 默认配置
+    ├── etc/init.d/nat66              # 纯触发器脚本：nat66 配置变更 → firewall reload
+    ├── etc/uci-defaults/90-nat66     # 安装时注册 firewall include（幂等）
     ├── lib/upgrade/keep.d/...        # sysupgrade 备份清单（含脚本本体）
-    └── usr/share/nptv6/nptv6.sh      # fw4 include 脚本，运行时读 UCI 生成规则
+    └── usr/share/nat66/nat66.sh      # fw4 include 脚本，运行时读 UCI 生成规则
 ```
 
-## 配置项（UCI: /etc/config/nptv6）
+## 配置项（UCI: /etc/config/nat66）
 
 ```sh
 config global 'global'
@@ -86,32 +89,32 @@ config subnet
 
 **方式 A：从 GitHub Releases 下载安装**（推荐，无需编译）：
 
-打开 [Releases 页面](https://github.com/jasnma/luci-app-nptv6/releases/latest)，
+打开 [Releases 页面](https://github.com/jasnma/luci-app-nat66/releases/latest)，
 按设备 OpenWrt 大版本选择对应产物（均为 `_all` 架构通用包，文件名中的
 `x86-64` 只是构建所用 SDK 的 target，与设备架构无关）：
 
 | 设备版本 | 下载文件 | 安装命令 |
 |---|---|---|
-| 25.12+ | `luci-app-nptv6-25.12-…-<版本>-r<release>.apk` | `apk add --allow-untrusted` |
-| 24.10 | `luci-app-nptv6-24.10-…_<版本>-r<release>.ipk` | `opkg install` |
-| 23.05 | `luci-app-nptv6-23.05-…_<版本>-<release>.ipk` | `opkg install` |
+| 25.12+ | `luci-app-nat66-25.12-…-<版本>-r<release>.apk` | `apk add --allow-untrusted` |
+| 24.10 | `luci-app-nat66-24.10-…_<版本>-r<release>.ipk` | `opkg install` |
+| 23.05 | `luci-app-nat66-23.05-…_<版本>-<release>.ipk` | `opkg install` |
 
 设备能直连 GitHub 时，可在路由器上直接下载安装（以 25.12 的 v0.0.2 为例）：
 
 ```sh
-wget-ssl -O /tmp/luci-app-nptv6.apk \
-  https://github.com/jasnma/luci-app-nptv6/releases/download/v0.0.2/luci-app-nptv6-25.12-x86-64-luci-app-nptv6-0.0.2-r1.apk
-apk add --allow-untrusted /tmp/luci-app-nptv6.apk
+wget-ssl -O /tmp/luci-app-nat66.apk \
+  https://github.com/jasnma/luci-app-nat66/releases/download/v0.0.2/luci-app-nat66-25.12-x86-64-luci-app-nat66-0.0.2-r1.apk
+apk add --allow-untrusted /tmp/luci-app-nat66.apk
 ```
 
 设备无法访问 GitHub 时，先在电脑浏览器下载对应文件，再传到路由器安装：
 
 ```bash
-scp luci-app-nptv6-25.12-*.apk root@192.168.1.1:/tmp/
-ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nptv6-*.apk"
+scp luci-app-nat66-25.12-*.apk root@192.168.1.1:/tmp/
+ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nat66-*.apk"
 ```
 
-23.05 / 24.10 改用 `opkg install /tmp/luci-app-nptv6*.ipk`。
+23.05 / 24.10 改用 `opkg install /tmp/luci-app-nat66*.ipk`。
 注意 v1（`.ipk`）/ v2（`.apk`）包格式互不兼容，装错会报 `v2 package format error`。
 
 **方式 B：OpenWrt SDK 编译**（想改代码或 Releases 无对应版本时；macOS 建议用 Docker）：
@@ -123,7 +126,7 @@ ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nptv6-*.apk"
 
 GitHub Actions 会在 `main` 分支推送、PR 和手动触发时分别构建 23.05、24.10
 （产物为 `.ipk`）和 25.12（产物为 `.apk`）；可从对应 workflow run 的 Artifacts
-下载 `luci-app-nptv6-<版本>-x86-64`。推送 `v` 开头的标签（如 `v1.0.0`）时，
+下载 `luci-app-nat66-<版本>-x86-64`。推送 `v` 开头的标签（如 `v1.0.0`）时，
 所有版本构建成功后还会自动创建同名 GitHub Release，并附上按 OpenWrt 版本区分命名的安装包
 （即方式 A 中下载的来源）。
 25.12 使用固定的 `25.12.6` SDK 镜像，避免跟随 snapshot 时遇到校验文件同步造成的签名不匹配。
@@ -132,16 +135,16 @@ GitHub Actions 会在 `main` 分支推送、PR 和手动触发时分别构建 23
 
 ```bash
 # 一次性初始化
-docker run -d --name nptbuild \
-  -v "$(pwd)/luci-app-nptv6:/src/luci-app-nptv6:ro" \
+docker run -d --name nat66build \
+  -v "$(pwd)/luci-app-nat66:/src/luci-app-nat66:ro" \
   -v "$(pwd)/bin:/out" \
   openwrt/sdk:bcm27xx-bcm2709-openwrt-25.12 sleep infinity
-docker exec nptbuild bash -c '/builder/setup.sh && make defconfig'
+docker exec nat66build bash -c '/builder/setup.sh && make defconfig'
 
 # 每次改完代码后重编译
-docker exec nptbuild bash -c 'rm -rf /builder/package/luci-app-nptv6 \
-  && cp -r /src/luci-app-nptv6 /builder/package/ \
-  && make package/luci-app-nptv6/compile V=s \
+docker exec nat66build bash -c 'rm -rf /builder/package/luci-app-nat66 \
+  && cp -r /src/luci-app-nat66 /builder/package/ \
+  && make package/luci-app-nat66/compile V=s \
   && cp /builder/bin/packages/arm_cortex-a7_neon-vfpv4/base/*.apk \
        /out/packages/arm_cortex-a7_neon-vfpv4/base/'
 ```
@@ -160,14 +163,14 @@ docker exec nptbuild bash -c 'rm -rf /builder/package/luci-app-nptv6 \
 - 若设备仍是 23.05 / 24.10（opkg），用对应旧版镜像（如 `openwrt/sdk:ipq40xx-generic-23.05.6`），
   旧镜像 SDK 已预解压，可直接挂到 `/builder/package/` 编译，产物为 `.ipk`。
 
-产物输出到本地 `bin/packages/<arch>/base/luci-app-nptv6-<版本>-r<release>.apk`，安装：
+产物输出到本地 `bin/packages/<arch>/base/luci-app-nat66-<版本>-r<release>.apk`，安装：
 
 ```bash
-scp bin/packages/arm_cortex-a7_neon-vfpv4/base/luci-app-nptv6-*.apk root@192.168.1.1:/tmp/
-ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nptv6-*.apk"
+scp bin/packages/arm_cortex-a7_neon-vfpv4/base/luci-app-nat66-*.apk root@192.168.1.1:/tmp/
+ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nat66-*.apk"
 ```
 
-**方式 C：整机构建**：将 `luci-app-nptv6/` 放入源码树 `package/` 后随固件编译，或加入本地 feed。
+**方式 C：整机构建**：将 `luci-app-nat66/` 放入源码树 `package/` 后随固件编译，或加入本地 feed。
 
 依赖 `luci-base`、`luci-lua-runtime`、`luci-compat`、`owipcalc` 会由 apk 从
 `/etc/apk/repositories` 配置的仓库自动安装（多数官方镜像已自带 owipcalc）。
@@ -179,7 +182,7 @@ ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nptv6-*.apk"
 
 ### 界面配置
 
-1. LuCI → **网络 → ULA NPTv6**。
+1. LuCI → **网络 → ULA NAT66**。
 2. 全局设置：确认「启用」；WAN 接口保持「自动探测」或手动指定；
    如有其它插件占用 `0xf0` 标记，修改「回流标记」。
 3. 子网映射列表：逐条添加偏移 ID（如 `A`、`0A`、`FF`），
@@ -187,17 +190,17 @@ ssh root@192.168.1.1 "apk add --allow-untrusted /tmp/luci-app-nptv6-*.apk"
 4. 保存并应用——插件会自动执行 `firewall reload` 使规则生效。
    生效链路有两条：CBI 页面的 `on_after_commit` 钩子（25.12 起 luci-compat 的
    `Map:parse()` 不再调用 `Map:commit()`，旧式 commit 覆盖会静默失效，
-   故改用钩子并设 `apply_on_parse=false` 保证配置先落盘）；以及 `/etc/init.d/nptv6`
-   注册的 procd 触发器（`config.change` 事件携带 nptv6 包名时重载防火墙），
+   故改用钩子并设 `apply_on_parse=false` 保证配置先落盘）；以及 `/etc/init.d/nat66`
+   注册的 procd 触发器（`config.change` 事件携带 nat66 包名时重载防火墙），
    覆盖「保存 → 顶部横幅应用」等不经过页面内钩子的路径。
 
 ### 验证
 
 ```sh
 # 映射链与回流集合
-nft list chain inet fw4 dstnpt
+nft list chain inet fw4 dstnat66
 nft list chain inet fw4 srcnat_wan
-nft list set inet fw4 NPT6_WAN_PFX
+nft list set inet fw4 NAT66_WAN_PFX
 
 # 内网设备应能以公网前缀地址出站
 ip -6 route get 2400:3200::1
@@ -206,7 +209,7 @@ ip -6 route get 2400:3200::1
 ### 卸载
 
 ```sh
-apk del luci-app-nptv6   # pre-deinstall 会禁用触发器、删除 firewall.nptv6_include 并重载防火墙
+apk del luci-app-nat66   # pre-deinstall 会禁用触发器、删除 firewall.nat66_include 并重载防火墙
 ```
 
 ## 注意事项
@@ -216,11 +219,13 @@ apk del luci-app-nptv6   # pre-deinstall 会禁用触发器、删除 firewall.np
   或自行添加匹配 `ifup`/`ifupdate` 的 hotplug 钩子。
 - **偏移与授权长度**：/64 授权只允许偏移 0；/56 允许 `00`–`FF`；/48 允许 4 位以内全部值。
   越界条目在重载时被跳过并输出日志（logread 可见）。
-- **sysupgrade**：`/etc/config/nptv6` 为 conffile、脚本本体经 keep.d 进入备份清单，
-  即使恢复后包自动重装失败（离线/源缺包/自建包不在 feed），NPT 规则仍可正常恢复生效；
+- **sysupgrade**：`/etc/config/nat66` 为 conffile、脚本本体经 keep.d 进入备份清单，
+  即使恢复后包自动重装失败（离线/源缺包/自建包不在 feed），NAT66 规则仍可正常恢复生效；
   但 LuCI 界面文件不在备份范围，需重装包恢复。建议将本包做成可访问的 apk feed 以获得完整恢复能力。
-- **旧脚本迁移**：若之前手动在 `/etc/config/firewall` 添加过指向旧 `nptv6.sh` 的 include，
-  请先删除该条目，避免规则重复。
+- **旧版迁移**：若设备上装过旧版 `luci-app-nptv6`，请先 `apk del luci-app-nptv6`（或 `opkg remove`），
+  再安装本包；旧包名对应的 `firewall.nptv6_include`、`/etc/config/nptv6`、`/usr/share/nptv6/` 
+  如有残留需手动清理，避免规则重复。若之前手动在 `/etc/config/firewall` 添加过指向旧 `nptv6.sh`
+  的 include，也请先删除该条目。
 
 ## License
 

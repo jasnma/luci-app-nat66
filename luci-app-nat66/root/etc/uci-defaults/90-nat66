@@ -1,0 +1,22 @@
+#!/bin/sh
+
+# 将 nat66 脚本注册为 fw4 的 firewall include（幂等）
+if [ -z "$(uci -q get firewall.nat66_include)" ]; then
+	uci -q set firewall.nat66_include=include
+	uci -q set firewall.nat66_include.type='script'
+	uci -q set firewall.nat66_include.path='/usr/share/nat66/nat66.sh'
+	# 旧版 C 实现 fw4（≤24.10）：热插拔触发的 reload 只重跑 reload=1 的 include；
+	# 新版 ucode 实现（25.12+）已移除该选项，每次渲染总会执行 script include，
+	# 声明反而会报 "option 'reload' is not supported by fw4"
+	if [ ! -e /usr/share/firewall4/main.uc ]; then
+		uci -q set firewall.nat66_include.reload='1'
+	fi
+	uci -q commit firewall
+fi
+
+# 启用 nat66 触发器服务，使配置变更应用后自动重载防火墙
+if [ -x /etc/init.d/nat66 ]; then
+	/etc/init.d/nat66 enable
+fi
+
+exit 0

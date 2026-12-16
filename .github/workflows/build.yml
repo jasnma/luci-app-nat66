@@ -33,46 +33,46 @@ jobs:
 
       - name: Check package scripts
         run: |
-          sh -n luci-app-nptv6/root/usr/share/nptv6/nptv6.sh
-          sh -n luci-app-nptv6/root/etc/init.d/nptv6
-          sh -n luci-app-nptv6/root/etc/uci-defaults/90-nptv6
-          sh -n luci-app-nptv6/root/lib/upgrade/keep.d/luci-app-nptv6
+          sh -n luci-app-nat66/root/usr/share/nat66/nat66.sh
+          sh -n luci-app-nat66/root/etc/init.d/nat66
+          sh -n luci-app-nat66/root/etc/uci-defaults/90-nat66
+          sh -n luci-app-nat66/root/lib/upgrade/keep.d/luci-app-nat66
 
       - name: Start OpenWrt SDK
         run: |
-          docker run -d --name nptbuild \
-            -v "$GITHUB_WORKSPACE/luci-app-nptv6:/src/luci-app-nptv6:ro" \
+          docker run -d --name nat66build \
+            -v "$GITHUB_WORKSPACE/luci-app-nat66:/src/luci-app-nat66:ro" \
             "openwrt/sdk:${{ matrix.sdk_image }}" \
             sleep infinity
 
       - name: Initialize SDK
         run: |
-          docker exec nptbuild bash -lc \
+          docker exec nat66build bash -lc \
             'if [ -x /builder/setup.sh ]; then /builder/setup.sh; fi && make defconfig'
 
       - name: Build package
         run: |
-          docker exec nptbuild bash -lc '\
-            rm -rf /builder/package/luci-app-nptv6 && \
-            cp -a /src/luci-app-nptv6 /builder/package/luci-app-nptv6 && \
-            make package/luci-app-nptv6/compile V=s'
+          docker exec nat66build bash -lc '\
+            rm -rf /builder/package/luci-app-nat66 && \
+            cp -a /src/luci-app-nat66 /builder/package/luci-app-nat66 && \
+            make package/luci-app-nat66/compile V=s'
 
       - name: Collect package
         run: |
           mkdir -p "$GITHUB_WORKSPACE/bin"
-          package_path="$(docker exec nptbuild bash -lc \
-            'find /builder/bin/packages -type f \( -name "luci-app-nptv6-*.apk" -o -name "luci-app-nptv6_*.ipk" \) -print -quit')"
+          package_path="$(docker exec nat66build bash -lc \
+            'find /builder/bin/packages -type f \( -name "luci-app-nat66-*.apk" -o -name "luci-app-nat66_*.ipk" \) -print -quit')"
           if [ -z "$package_path" ]; then
-            echo "No luci-app-nptv6 package was produced by the SDK" >&2
+            echo "No luci-app-nat66 package was produced by the SDK" >&2
             exit 1
           fi
-          docker cp "nptbuild:$package_path" "$GITHUB_WORKSPACE/bin/"
+          docker cp "nat66build:$package_path" "$GITHUB_WORKSPACE/bin/"
           test -s "$GITHUB_WORKSPACE/bin/${package_path##*/}"
 
       - name: Upload package
         uses: actions/upload-artifact@v4
         with:
-          name: luci-app-nptv6-${{ matrix.version }}-${{ matrix.target }}
+          name: luci-app-nat66-${{ matrix.version }}-${{ matrix.target }}
           path: bin/
           if-no-files-found: error
 
@@ -93,7 +93,7 @@ jobs:
       - name: Prepare release assets
         run: |
           mkdir -p release-assets
-          find downloaded -type f \( -name "luci-app-nptv6-*.apk" -o -name "luci-app-nptv6_*.ipk" \) -print0 |
+          find downloaded -type f \( -name "luci-app-nat66-*.apk" -o -name "luci-app-nat66_*.ipk" \) -print0 |
             while IFS= read -r -d '' package; do
               artifact="${package#downloaded/}"
               artifact="${artifact%%/*}"

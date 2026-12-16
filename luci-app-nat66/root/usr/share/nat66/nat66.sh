@@ -1,22 +1,22 @@
 #!/bin/sh
 
-# ULA NPTv6 - fw4 nftables include script
-# 由 firewall include (type=script, reload=1) 调用，所有参数来自 UCI: nptv6
+# ULA NAT66 - fw4 nftables include script
+# 由 firewall include (type=script, reload=1) 调用，所有参数来自 UCI: nat66
 
-enabled=$(uci -q get nptv6.global.enabled)
+enabled=$(uci -q get nat66.global.enabled)
 [ "$enabled" = "1" ] || exit 0
 
 . /lib/functions/network.sh
 
 # 回流标记，默认 0xf0
-MARK=$(uci -q get nptv6.global.hairpin_mark)
+MARK=$(uci -q get nat66.global.hairpin_mark)
 [ -n "$MARK" ] || MARK="0xf0"
 
 # 全局 ULA 前缀（子网未覆盖时使用）
 GLOBAL_ULA=$(uci -q get network.globals.ula_prefix)
 
 # WAN 接口：优先取配置，留空则 network_find_wan6 自动探测
-WAN_IF=$(uci -q get nptv6.global.wan)
+WAN_IF=$(uci -q get nat66.global.wan)
 network_flush_cache
 if [ -z "$WAN_IF" ]; then
     network_find_wan6 WAN_IF
@@ -27,7 +27,7 @@ network_get_device WAN_DEV "$WAN_IF"
 network_get_prefix6 WAN_PFX "$WAN_IF"
 
 if [ -z "$WAN_DEV" ] || [ -z "$WAN_PFX" ]; then
-    echo "nptv6: 缺少 ${WAN_IF} 的设备或 IPv6 前缀，跳过" >&2
+    echo "nat66: 缺少 ${WAN_IF} 的设备或 IPv6 前缀，跳过" >&2
     exit 0
 fi
 
@@ -45,10 +45,10 @@ SET_ELEMENTS=""
 
 i=0
 while true; do
-    OFFSET=$(uci -q get nptv6.@subnet[$i].offset)
+    OFFSET=$(uci -q get nat66.@subnet[$i].offset)
     [ -n "$OFFSET" ] || break
 
-    ULA=$(uci -q get nptv6.@subnet[$i].ula_prefix)
+    ULA=$(uci -q get nat66.@subnet[$i].ula_prefix)
     [ -n "$ULA" ] || ULA="$GLOBAL_ULA"
     i=$((i + 1))
 
@@ -59,7 +59,7 @@ while true; do
 
     # 偏移不得超过第 4 组（4 位十六进制），且必须落在 WAN 前缀授权范围内
     if [ "${#OFFSET}" -gt 4 ]; then
-        echo "nptv6: 偏移 ${OFFSET} 超出第 4 组范围，跳过" >&2
+        echo "nat66: 偏移 ${OFFSET} 超出第 4 组范围，跳过" >&2
         continue
     fi
     # busybox ash 不支持 $((16#xx)) 的 bash 进制写法，用 awk 手工转十进制
@@ -73,7 +73,7 @@ while true; do
         print n
     }')
     if [ "$FREE_BITS" -lt 16 ] && [ "$off_dec" -ge $((1 << FREE_BITS)) ]; then
-        echo "nptv6: 偏移 ${OFFSET} 超出 ${WAN_PFX} 可派生范围，跳过" >&2
+        echo "nat66: 偏移 ${OFFSET} 超出 ${WAN_PFX} 可派生范围，跳过" >&2
         continue
     fi
 
@@ -98,27 +98,27 @@ done
 [ -n "$SNAT_MAP_ITEMS" ] || exit 0
 
 # 独立重复执行时先清理旧对象（fw4 整体重建时这些会静默失败）
-nft delete chain inet fw4 dstnpt 2>/dev/null
-nft delete set inet fw4 NPT6_WAN_PFX 2>/dev/null
+nft delete chain inet fw4 dstnat66 2>/dev/null
+nft delete set inet fw4 NAT66_WAN_PFX 2>/dev/null
 
 # 回流识别集合：type ipv6_addr + flags interval，可匹配 /64
-nft add set inet fw4 NPT6_WAN_PFX { type ipv6_addr\; flags interval\; }
-eval "nft add element inet fw4 NPT6_WAN_PFX { ${SET_ELEMENTS} }"
+nft add set inet fw4 NAT66_WAN_PFX { type ipv6_addr\; flags interval\; }
+eval "nft add element inet fw4 NAT66_WAN_PFX { ${SET_ELEMENTS} }"
 
-# 1. dstnpt 链：WAN -> LAN 的 DNAT 映射
-nft add chain inet fw4 dstnpt
-eval "nft add rule inet fw4 dstnpt dnat ip6 prefix to ip6 daddr map { ${DNAT_MAP_ITEMS} }"
+# 1. dstnat66 链：WAN -> LAN 的 DNAT 映射
+nft add chain inet fw4 dstnat66
+eval "nft add rule inet fw4 dstnat66 dnat ip6 prefix to ip6 daddr map { ${DNAT_MAP_ITEMS} }"
 
 # 2. Outbound SNAT (LAN -> WAN) - 单条映射规则 + ULA 兜底伪装
-# 用 insert 置于链首，确保 NPT 映射先于 fw4 自身的区域伪装规则（含 masq6）执行
+# 用 insert 置于链首，确保 NAT66 映射先于 fw4 自身的区域伪装规则（含 masq6）执行
 eval "nft insert rule inet fw4 srcnat_wan snat ip6 prefix to ip6 saddr map { ${SNAT_MAP_ITEMS} }"
 nft add rule inet fw4 srcnat_wan ip6 saddr fc00::/7 masquerade
 
 # 3. Inbound DNAT (WAN -> LAN)
-nft add rule inet fw4 dstnat iifname "${WAN_DEV}" jump dstnpt
+nft add rule inet fw4 dstnat iifname "${WAN_DEV}" jump dstnat66
 
 # 4. 内网访问公网前缀 -> 打回流标记后走 DNAT
-eval "nft add rule inet fw4 dstnat ip6 daddr @NPT6_WAN_PFX meta mark set ${MARK} jump dstnpt"
+eval "nft add rule inet fw4 dstnat ip6 daddr @NAT66_WAN_PFX meta mark set ${MARK} jump dstnat66"
 
 # 5. 带回流标记的流量统一走 srcnat_wan 伪装
 nft insert rule inet fw4 srcnat meta mark "${MARK}" jump srcnat_wan

@@ -1,7 +1,7 @@
 local uci = luci.model.uci.cursor()
 
 -- 探测 WAN 接口及其已授权的 IPv6 前缀，用于界面提示与偏移范围校验
-local wan_conf = uci:get("nptv6", "global", "wan") or ""
+local wan_conf = uci:get("nat66", "global", "wan") or ""
 if not wan_conf:match("^[%w_-]+$") then
 	wan_conf = ""
 end
@@ -28,11 +28,11 @@ if wan_pfx then
 	end
 end
 
-local m = Map("nptv6", translate("ULA NPTv6"),
-	translate("通过 fw4 nftables 前缀映射实现 ULA 网络地址转换（NPT）。" ..
+local m = Map("nat66", translate("ULA NAT66"),
+	translate("通过 fw4 nftables snat/dnat 前缀映射实现 ULA 网络地址转换（NAT66）。" ..
 		"保存后自动重载防火墙使规则生效。"))
 
--- 保存后触发 firewall reload，使 include 脚本重建 NPT 规则。
+-- 保存后触发 firewall reload，使 include 脚本重建 NAT66 规则。
 -- 注意：25.12 起 luci-compat 的 Map:parse() 不再调用 Map:commit()，
 -- 而是直接 uci:commit 并走 on_after_commit 钩子；apply_on_parse=false
 -- 确保钩子执行时配置已落盘，reload 读到的是新值
@@ -133,7 +133,7 @@ local function derive_wan(off)
 		(wan_g4 + tonumber(off, 16)) % 0x10000)
 end
 
--- 与 nptv6.sh 一致：ULA 前缀第 4 组加偏移派生 /64，子网未填时回退全局 ULA
+-- 与 nat66.sh 一致：ULA 前缀第 4 组加偏移派生 /64，子网未填时回退全局 ULA
 local function derive_ula(off, ula)
 	if not (off and off:match("^[0-9a-fA-F]+$") and #off <= 4) then
 		return nil
@@ -176,13 +176,13 @@ if wan_pre or global_ula then
 		"while(h.length+t.length<8)h.push('0');" ..
 		"for(var j=0;j<t.length;j++)h.push(t[j]);return h.slice(0,8);}" ..
 		"function uWan(i){var tr=i.closest&&i.closest('tr');if(!tr)return;" ..
-		"var s=tr.querySelector('.nptv6-derived');if(!s)return;" ..
+		"var s=tr.querySelector('.nat66-derived');if(!s)return;" ..
 		"var v=(i.value||'').trim();" ..
 		"if(!WAN||!/^[0-9a-fA-F]{1,4}$/.test(v)){st(s,'—');s.style.color='';return;}" ..
 		"var n=parseInt(v,16);" ..
 		"st(s,WAN.P+':'+((WAN.G+n)%%65536).toString(16)+'::/64');" ..
 		"s.style.color=(WAN.M!==null&&n>WAN.M)?'#c44040':'';}" ..
-		"function uUla(tr){if(!tr)return;var s=tr.querySelector('.nptv6-derived-ula');if(!s)return;" ..
+		"function uUla(tr){if(!tr)return;var s=tr.querySelector('.nat66-derived-ula');if(!s)return;" ..
 		"var i=tr.querySelector('input[name$=\".offset\"]');" ..
 		"var u=tr.querySelector('input[name$=\".ula_prefix\"]');" ..
 		"var v=i?(i.value||'').trim():'';" ..
@@ -240,16 +240,16 @@ end
 o = s:option(DummyValue, "_derived_ula", translate("派生 ULA /64"))
 o.rawhtml = true
 function o.cfgvalue(self, section)
-	local p = derive_ula(uci:get("nptv6", section, "offset"),
-		uci:get("nptv6", section, "ula_prefix"))
-	return '<span class="nptv6-derived-ula">' .. (p or "—") .. "</span>"
+	local p = derive_ula(uci:get("nat66", section, "offset"),
+		uci:get("nat66", section, "ula_prefix"))
+	return '<span class="nat66-derived-ula">' .. (p or "—") .. "</span>"
 end
 
 o = s:option(DummyValue, "_derived", translate("派生公网 /64"))
 o.rawhtml = true
 function o.cfgvalue(self, section)
-	local p = derive_wan(uci:get("nptv6", section, "offset"))
-	return '<span class="nptv6-derived">' .. (p or "—") .. "</span>"
+	local p = derive_wan(uci:get("nat66", section, "offset"))
+	return '<span class="nat66-derived">' .. (p or "—") .. "</span>"
 end
 
 o = s:option(Value, "ula_prefix", translate("ULA 前缀"),

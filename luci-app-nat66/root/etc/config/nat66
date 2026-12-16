@@ -1,11 +1,11 @@
-# luci-app-nptv6 默认配置
+# luci-app-nat66 默认配置
 # 注意：通过 uci commit 或 LuCI 页面保存后，本文件会被重写，注释将丢失
 config global 'global'
 	option enabled '1'          # 总开关
 	option wan ''               # WAN 接口，留空 = 自动探测（network_find_wan6）
 	option hairpin_mark '0xf0'  # 回流标记，高级选项，与其它防火墙标记冲突时才改
 
-# 子网映射条目默认不含，需在 LuCI「网络 → ULA NPTv6」页面点「添加」创建，可多条：
+# 子网映射条目默认不含，需在 LuCI「网络 → ULA NAT66」页面点「添加」创建，可多条：
 # config subnet
 # 	option offset '1'         # 子网偏移 ID，十六进制，最长 4 位，上限取决于 WAN 前缀授权长度
 # 	option ula_prefix ''      # 留空自动使用 network.globals.ula_prefix
