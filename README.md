@@ -99,11 +99,11 @@ config subnet
 | 24.10 | `luci-app-nat66-24.10-…_<版本>-r<release>.ipk` | `opkg install` |
 | 23.05 | `luci-app-nat66-23.05-…_<版本>-<release>.ipk` | `opkg install` |
 
-设备能直连 GitHub 时，可在路由器上直接下载安装（以 25.12 的 v0.0.2 为例）：
+设备能直连 GitHub 时，可在路由器上直接下载安装（以 25.12 的 v0.0.5 为例）：
 
 ```sh
-wget-ssl -O /tmp/luci-app-nat66.apk \
-  https://github.com/jasnma/luci-app-nat66/releases/download/v0.0.2/luci-app-nat66-25.12-x86-64-luci-app-nat66-0.0.2-r1.apk
+wget -O /tmp/luci-app-nat66.apk \
+  https://github.com/jasnma/luci-app-nat66/releases/download/v0.0.5/luci-app-nat66-25.12-x86-64-luci-app-nat66-0.0.5-r1.apk
 apk add --allow-untrusted /tmp/luci-app-nat66.apk
 ```
 
