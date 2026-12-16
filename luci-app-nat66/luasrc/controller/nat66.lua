@@ -6,5 +6,5 @@ function index()
 	end
 
 	entry({"admin", "network", "nat66"},
-		cbi("nat66"), _("ULA NAT66"), 75).dependent = false
+		cbi("nat66"), _("NAT66"), 75).dependent = false
 end
