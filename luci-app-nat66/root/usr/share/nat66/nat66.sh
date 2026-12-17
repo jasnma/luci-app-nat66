@@ -1,21 +1,21 @@
 #!/bin/sh
 
 # ULA NAT66 - fw4 nftables include script
-# 由 firewall include (type=script, reload=1) 调用，所有参数来自 UCI: nat66
+# Invoked by the firewall include (type=script, reload=1); all parameters come from UCI: nat66
 
 enabled=$(uci -q get nat66.global.enabled)
 [ "$enabled" = "1" ] || exit 0
 
 . /lib/functions/network.sh
 
-# 回流标记，默认 0xf0
+# Hairpin mark, defaults to 0xf0
 MARK=$(uci -q get nat66.global.hairpin_mark)
 [ -n "$MARK" ] || MARK="0xf0"
 
-# 全局 ULA 前缀（子网未覆盖时使用）
+# Global ULA prefix (used when not overridden per subnet)
 GLOBAL_ULA=$(uci -q get network.globals.ula_prefix)
 
-# WAN 接口：优先取配置，留空则 network_find_wan6 自动探测
+# WAN interface: from config first; auto-detected via network_find_wan6 when empty
 WAN_IF=$(uci -q get nat66.global.wan)
 network_flush_cache
 if [ -z "$WAN_IF" ]; then
@@ -31,7 +31,7 @@ if [ -z "$WAN_DEV" ] || [ -z "$WAN_PFX" ]; then
     exit 0
 fi
 
-# WAN 前缀在第 4 组低位可自由派生的比特数（/56 -> 8 位, /64 -> 0 位）
+# Number of freely derivable low bits in the 4th group of the WAN prefix (/56 -> 8 bits, /64 -> 0 bits)
 PFX_LEN=${WAN_PFX#*/}
 case "$PFX_LEN" in
     '' | *[!0-9]*) PFX_LEN=64 ;;
@@ -57,12 +57,12 @@ while true; do
         '' | *[!0-9a-fA-F]*) continue ;;
     esac
 
-    # 偏移不得超过第 4 组（4 位十六进制），且必须落在 WAN 前缀授权范围内
+    # Offset must fit the 4th group (4 hex digits) and stay within the WAN prefix's delegated range
     if [ "${#OFFSET}" -gt 4 ]; then
         echo "nat66: 偏移 ${OFFSET} 超出第 4 组范围，跳过" >&2
         continue
     fi
-    # busybox ash 不支持 $((16#xx)) 的 bash 进制写法，用 awk 手工转十进制
+    # busybox ash does not support the bash-style $((16#xx)) radix; convert to decimal manually with awk
     off_dec=$(awk -v h="$OFFSET" 'BEGIN {
         n = 0
         for (i = 1; i <= length(h); i++) {
@@ -77,13 +77,13 @@ while true; do
         continue
     fi
 
-    # 与偏移 ID 一起对 ULA/WAN 前缀做 /64 派生
+    # Derive /64 from the ULA/WAN prefixes together with the offset ID
     DYNAMIC_LAN_PFX=$(owipcalc "$ULA" add "0:0:0:${OFFSET}::" prev 64 add "0:0:0:1::")
     DYNAMIC_WAN_PFX=$(owipcalc "$WAN_PFX" add "0:0:0:${OFFSET}::" prev 64 add "0:0:0:1::")
 
     [ -n "$DYNAMIC_LAN_PFX" ] && [ -n "$DYNAMIC_WAN_PFX" ] || continue
 
-    # 拼接 SNAT / DNAT 映射表元素与回流集合元素
+    # Append SNAT / DNAT map elements and hairpin set elements
     if [ -z "$SNAT_MAP_ITEMS" ]; then
         SNAT_MAP_ITEMS="\"${DYNAMIC_LAN_PFX}\" : \"${DYNAMIC_WAN_PFX}\""
         DNAT_MAP_ITEMS="\"${DYNAMIC_WAN_PFX}\" : \"${DYNAMIC_LAN_PFX}\""
@@ -97,30 +97,30 @@ done
 
 [ -n "$SNAT_MAP_ITEMS" ] || exit 0
 
-# 独立重复执行时先清理旧对象（fw4 整体重建时这些会静默失败）
+# Clean up stale objects when re-run standalone (these fail silently during a full fw4 rebuild)
 nft delete chain inet fw4 dstnat66 2>/dev/null
 nft delete set inet fw4 NAT66_WAN_PFX 2>/dev/null
 
-# 回流识别集合：type ipv6_addr + flags interval，可匹配 /64
+# Hairpin recognition set: type ipv6_addr + flags interval, able to match /64
 nft add set inet fw4 NAT66_WAN_PFX { type ipv6_addr\; flags interval\; }
 eval "nft add element inet fw4 NAT66_WAN_PFX { ${SET_ELEMENTS} }"
 
-# 1. dstnat66 链：WAN -> LAN 的 DNAT 映射
+# 1. dstnat66 chain: WAN -> LAN DNAT mapping
 nft add chain inet fw4 dstnat66
 eval "nft add rule inet fw4 dstnat66 dnat ip6 prefix to ip6 daddr map { ${DNAT_MAP_ITEMS} }"
 
-# 2. Outbound SNAT (LAN -> WAN) - 单条映射规则 + ULA 兜底伪装
-# 用 insert 置于链首，确保 NAT66 映射先于 fw4 自身的区域伪装规则（含 masq6）执行
+# 2. Outbound SNAT (LAN -> WAN) - single mapping rule + ULA catch-all masquerade
+# insert places it at the chain head so the NAT66 mapping runs before fw4's own zone masquerade rules (incl. masq6)
 eval "nft insert rule inet fw4 srcnat_wan snat ip6 prefix to ip6 saddr map { ${SNAT_MAP_ITEMS} }"
 nft add rule inet fw4 srcnat_wan ip6 saddr fc00::/7 masquerade
 
 # 3. Inbound DNAT (WAN -> LAN)
 nft add rule inet fw4 dstnat iifname "${WAN_DEV}" jump dstnat66
 
-# 4. 内网访问公网前缀 -> 打回流标记后走 DNAT
+# 4. LAN accessing the public prefix -> set hairpin mark, then go through DNAT
 eval "nft add rule inet fw4 dstnat ip6 daddr @NAT66_WAN_PFX meta mark set ${MARK} jump dstnat66"
 
-# 5. 带回流标记的流量统一走 srcnat_wan 伪装
+# 5. Hairpin-marked traffic is uniformly masqueraded via srcnat_wan
 nft insert rule inet fw4 srcnat meta mark "${MARK}" jump srcnat_wan
 
 exit 0

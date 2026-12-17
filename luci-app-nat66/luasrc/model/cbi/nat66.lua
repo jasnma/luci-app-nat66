@@ -1,6 +1,6 @@
 local uci = luci.model.uci.cursor()
 
--- 探测 WAN 接口及其已授权的 IPv6 前缀，用于界面提示与偏移范围校验
+-- Detect the WAN interface and its delegated IPv6 prefix, used for UI hints and offset range validation
 local wan_conf = uci:get("nat66", "global", "wan") or ""
 if not wan_conf:match("^[%w_-]+$") then
 	wan_conf = ""
@@ -17,7 +17,7 @@ if out then
 	wan6, wan_pfx = out:match("^(%S+)%s+(%S+)")
 end
 
--- 前缀第 4 组低位可自由派生的比特数（/56 -> 8 位, /64 -> 0 位），与前缀长度一起决定偏移上限
+-- Freely derivable low bits in the 4th group of the prefix (/56 -> 8 bits, /64 -> 0 bits); together with the prefix length this determines the offset upper bound
 local max_offset
 if wan_pfx then
 	local pfx_len = tonumber(wan_pfx:match("/(%d+)$"))
@@ -32,10 +32,11 @@ local m = Map("nat66", translate("ULA NAT66"),
 	translate("通过 fw4 nftables snat/dnat 前缀映射实现 ULA 网络地址转换（NAT66）。" ..
 		"保存后自动重载防火墙使规则生效。"))
 
--- 保存后触发 firewall reload，使 include 脚本重建 NAT66 规则。
--- 注意：25.12 起 luci-compat 的 Map:parse() 不再调用 Map:commit()，
--- 而是直接 uci:commit 并走 on_after_commit 钩子；apply_on_parse=false
--- 确保钩子执行时配置已落盘，reload 读到的是新值
+-- Trigger firewall reload after saving so the include script rebuilds the NAT66 rules.
+-- Note: since 25.12, luci-compat's Map:parse() no longer calls Map:commit();
+-- it commits via uci:commit directly and runs the on_after_commit hook;
+-- apply_on_parse=false ensures the config is persisted when the hook runs,
+-- so reload reads the new values
 m.apply_on_parse = false
 function m.on_after_commit(self)
 	luci.util.exec("/etc/init.d/firewall reload >/dev/null 2>&1")
@@ -62,7 +63,7 @@ uci:foreach("network", "interface", function(sec)
 		o:value(sec[".name"], iface_label(sec[".name"]))
 	end
 end)
--- netifd 运行时动态创建虚拟接口（如 dhcpv6 派生的 wan_6），不在 /etc/config/network 中，需补充枚举
+-- netifd creates virtual interfaces at runtime (e.g. wan_6 derived by dhcpv6) that are absent from /etc/config/network; enumerate them as well
 local ubus_out = luci.util.exec("ubus -S list 'network.interface.*' 2>/dev/null")
 if ubus_out then
 	for name in ubus_out:gmatch("network%.interface%.([%w_%-%.]+)") do
@@ -90,7 +91,7 @@ function o.validate(self, value)
 end
 
 --------------------------------------------------------------------
--- 解析 WAN 前缀，用于按偏移 ID 派生公网 /64 预览
+-- Parse the WAN prefix to derive public /64 previews from offset IDs
 local function expand6(addr)
 	local function split(s)
 		local t = {}
@@ -133,7 +134,7 @@ local function derive_wan(off)
 		(wan_g4 + tonumber(off, 16)) % 0x10000)
 end
 
--- 与 nat66.sh 一致：ULA 前缀第 4 组加偏移派生 /64，子网未填时回退全局 ULA
+-- Same as nat66.sh: derive /64 by adding the offset to the 4th group of the ULA prefix; fall back to the global ULA when the subnet field is empty
 local function derive_ula(off, ula)
 	if not (off and off:match("^[0-9a-fA-F]+$") and #off <= 4) then
 		return nil
@@ -156,7 +157,7 @@ else
 	range_hint = translate("尚未探测到 WAN 的 IPv6 前缀（拨号可能未完成），本次无法校验偏移 ID 范围。")
 end
 
--- 浏览器端实时预览脚本：随偏移/ULA 输入刷新派生公网与 ULA /64，超范围标红
+-- Client-side live preview script: refresh derived public and ULA /64 as offset/ULA inputs change; highlight out-of-range values in red
 local preview_js = ""
 if wan_pre or global_ula then
 	local js_wan = "null"
@@ -202,7 +203,7 @@ if wan_pre or global_ula then
 		js_wan, global_ula or "")
 end
 
--- 表格固定布局：数据列等宽、输入框撑满单元格；末列（删除按钮）按文案宽度收缩
+-- Fixed table layout: equal-width data columns, inputs fill cells; last column (remove button) shrinks to its label width
 local col_css = "<style>" ..
 	"table.cbi-section-table{table-layout:fixed}" ..
 	"input[name$=\".offset\"],input[name$=\".ula_prefix\"]{width:100%;box-sizing:border-box}" ..

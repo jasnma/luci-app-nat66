@@ -1,8 +1,10 @@
 #!/bin/sh /etc/rc.common
 
-# 纯触发器服务：nat66 配置变化（LuCI 应用变更时发出 config.change 事件）
-# 即重载防火墙，使 include 脚本重建 NAT66 规则。
-# 覆盖"保存 → 顶部横幅应用"等不经过 CBI 页面内 reload 的路径。
+# Pure trigger service: reload the firewall whenever the nat66 config changes
+# (LuCI emits a config.change event when applying changes), so the include
+# script rebuilds the NAT66 rules.
+# Covers paths like "save -> apply via the top banner" that bypass the
+# in-page CBI reload.
 START=96
 STOP=10
 

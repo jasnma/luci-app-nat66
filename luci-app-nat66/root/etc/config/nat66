@@ -1,11 +1,11 @@
-# luci-app-nat66 默认配置
-# 注意：通过 uci commit 或 LuCI 页面保存后，本文件会被重写，注释将丢失
+# luci-app-nat66 default configuration
+# Note: this file is rewritten after uci commit or saving via the LuCI page; comments will be lost
 config global 'global'
-	option enabled '1'          # 总开关
-	option wan ''               # WAN 接口，留空 = 自动探测（network_find_wan6）
-	option hairpin_mark '0xf0'  # 回流标记，高级选项，与其它防火墙标记冲突时才改
+	option enabled '1'          # Master switch
+	option wan ''               # WAN interface, empty = auto-detect (network_find_wan6)
+	option hairpin_mark '0xf0'  # Hairpin mark, advanced option; change only on conflict with other firewall marks
 
-# 子网映射条目默认不含，需在 LuCI「网络 → ULA NAT66」页面点「添加」创建，可多条：
+# Subnet mapping entries are not included by default; add them via the LuCI "Network -> ULA NAT66" page using "Add" (multiple allowed):
 # config subnet
-# 	option offset '1'         # 子网偏移 ID，十六进制，最长 4 位，上限取决于 WAN 前缀授权长度
-# 	option ula_prefix ''      # 留空自动使用 network.globals.ula_prefix
+# 	option offset '1'         # Subnet offset ID, hexadecimal, up to 4 digits; the upper bound depends on the WAN prefix delegated length
+# 	option ula_prefix ''      # Empty = automatically use network.globals.ula_prefix
