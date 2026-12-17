@@ -29,8 +29,9 @@ if wan_pfx then
 end
 
 local m = Map("nat66", translate("ULA NAT66"),
-	translate("通过 fw4 nftables snat/dnat 前缀映射实现 ULA 网络地址转换（NAT66）。" ..
-		"保存后自动重载防火墙使规则生效。"))
+	translate("Implements ULA network address translation (NAT66) via fw4 nftables " ..
+		"snat/dnat prefix mapping. The firewall reloads automatically after saving " ..
+		"so the rules take effect."))
 
 -- Trigger firewall reload after saving so the include script rebuilds the NAT66 rules.
 -- Note: since 25.12, luci-compat's Map:parse() no longer calls Map:commit();
@@ -43,19 +44,21 @@ function m.on_after_commit(self)
 end
 
 --------------------------------------------------------------------
-local s = m:section(TypedSection, "global", translate("全局设置"))
+local s = m:section(TypedSection, "global", translate("Global Settings"))
 s.anonymous = true
 
-local o = s:option(Flag, "enabled", translate("启用"))
+local o = s:option(Flag, "enabled", translate("Enable"))
 o.default = "1"
 o.rmempty = false
 
-o = s:option(ListValue, "wan", translate("WAN 接口"),
-	translate("留空则通过 network_find_wan6 自动探测；如有需要可手动指定其它接口。"))
-o:value("", translate("自动探测") .. (wan6 and string.format("（当前: %s）", wan6) or ""))
+o = s:option(ListValue, "wan", translate("WAN Interface"),
+	translate("Leave empty to auto-detect via network_find_wan6; " ..
+		"manually select another interface if needed."))
+o:value("", wan6 and string.format(translate("Auto-detect (current: %s)"), wan6)
+	or translate("Auto-detect"))
 local listed = {}
 local function iface_label(name)
-	return name .. (name == wan6 and "  ★ " .. translate("当前 WAN6") or "")
+	return name .. (name == wan6 and "  ★ " .. translate("current WAN6") or "")
 end
 uci:foreach("network", "interface", function(sec)
 	if sec[".name"] ~= "loopback" and sec.proto ~= "loopback" then
@@ -68,14 +71,16 @@ local ubus_out = luci.util.exec("ubus -S list 'network.interface.*' 2>/dev/null"
 if ubus_out then
 	for name in ubus_out:gmatch("network%.interface%.([%w_%-%.]+)") do
 		if not listed[name] and name ~= "loopback" then
-			o:value(name, iface_label(name) .. " (" .. translate("动态") .. ")")
+			o:value(name, iface_label(name) .. " (" .. translate("dynamic") .. ")")
 		end
 	end
 end
 o.rmempty = true
 
-o = s:option(Value, "hairpin_mark", translate("回流标记"),
-	translate("高级选项：用于识别内网回流流量的防火墙标记，与其它标记冲突时可修改，默认 0xf0。"))
+o = s:option(Value, "hairpin_mark", translate("Hairpin Mark"),
+	translate("Advanced option: firewall mark used to identify hairpin (internal " ..
+		"loopback) traffic; change it when it conflicts with other marks. " ..
+		"Default 0xf0."))
 o.default = "0xf0"
 o.optional = true
 o.rmempty = true
@@ -87,7 +92,7 @@ function o.validate(self, value)
 	if value:match("^0[xX][0-9a-fA-F]+$") then
 		return value
 	end
-	return nil, translate("请输入 0x 开头的十六进制标记，例如 0xf0")
+	return nil, translate("Enter a hexadecimal mark starting with 0x, e.g. 0xf0")
 end
 
 --------------------------------------------------------------------
@@ -151,10 +156,11 @@ end
 local range_hint
 if max_offset then
 	range_hint = string.format(
-		translate("当前 WAN 前缀 %s，偏移 ID 可用范围为 0-%s。"),
+		translate("Current WAN prefix %s; offset IDs may range from 0-%s."),
 		wan_pfx, string.format("%X", max_offset))
 else
-	range_hint = translate("尚未探测到 WAN 的 IPv6 前缀（拨号可能未完成），本次无法校验偏移 ID 范围。")
+	range_hint = translate("No WAN IPv6 prefix detected yet (the connection may " ..
+		"not be up), so offset ID ranges cannot be validated this time.")
 end
 
 -- Client-side live preview script: refresh derived public and ULA /64 as offset/ULA inputs change; highlight out-of-range values in red
@@ -212,33 +218,37 @@ local col_css = "<style>" ..
 	"table.cbi-section-table .cbi-button-remove{width:auto;white-space:nowrap}" ..
 	"</style>"
 
-s = m:section(TypedSection, "subnet", translate("子网映射列表"),
-	translate("每个条目按“子网偏移 ID”从 ULA 前缀与 WAN 公网前缀派生出对应的 /64 并建立双向映射。")
+s = m:section(TypedSection, "subnet", translate("Subnet Mapping List"),
+	translate("Each entry derives a /64 from both the ULA prefix and the WAN " ..
+		"public prefix by its subnet offset ID and creates a bidirectional mapping.")
 		.. "<br /><em>" .. range_hint .. "</em>" .. col_css .. preview_js)
 s.anonymous = true
 s.addremove = true
 s.template = "cbi/tblsection"
 
-o = s:option(Value, "offset", translate("子网偏移 ID"),
-	translate("前缀第 4 组的十六进制偏移，支持多位（如 A、0A、FF）。")
-		.. (max_offset and string.format("当前可用范围：0-%s。", string.format("%X", max_offset))
-			or "上限取决于 WAN 前缀授权长度。"))
+o = s:option(Value, "offset", translate("Subnet Offset ID"),
+	translate("Hexadecimal offset added to the 4th group of the prefix; " ..
+		"multi-digit values are supported (e.g. A, 0A, FF).")
+		.. (max_offset and string.format(translate("Current usable range: 0-%s."),
+				string.format("%X", max_offset))
+			or translate("The upper bound depends on the delegated WAN prefix length.")))
 function o.validate(self, value)
 	if not (value and value:match("^[0-9a-fA-F]+$")) then
-		return nil, translate("请输入十六进制偏移 ID（0-9、A-F）")
+		return nil, translate("Enter a hexadecimal offset ID (0-9, A-F)")
 	end
 	if #value > 4 then
-		return nil, translate("偏移 ID 最多 4 位十六进制（不超过 FFFF）")
+		return nil, translate("Offset ID allows at most 4 hexadecimal digits (up to FFFF)")
 	end
 	if max_offset and tonumber(value, 16) > max_offset then
 		return nil, string.format(
-			translate("超出当前 WAN 前缀 %s 的可派生范围，偏移 ID 应在 0-%s 之间"),
+			translate("Exceeds the derivable range of the current WAN prefix %s; " ..
+				"the offset ID should be between 0-%s"),
 			wan_pfx, string.format("%X", max_offset))
 	end
 	return value
 end
 
-o = s:option(DummyValue, "_derived_ula", translate("派生 ULA /64"))
+o = s:option(DummyValue, "_derived_ula", translate("Derived ULA /64"))
 o.rawhtml = true
 function o.cfgvalue(self, section)
 	local p = derive_ula(uci:get("nat66", section, "offset"),
@@ -246,15 +256,15 @@ function o.cfgvalue(self, section)
 	return '<span class="nat66-derived-ula">' .. (p or "—") .. "</span>"
 end
 
-o = s:option(DummyValue, "_derived", translate("派生公网 /64"))
+o = s:option(DummyValue, "_derived", translate("Derived Public /64"))
 o.rawhtml = true
 function o.cfgvalue(self, section)
 	local p = derive_wan(uci:get("nat66", section, "offset"))
 	return '<span class="nat66-derived">' .. (p or "—") .. "</span>"
 end
 
-o = s:option(Value, "ula_prefix", translate("ULA 前缀"),
-	translate("留空则自动使用 network.globals 中的 ULA 前缀。"))
+o = s:option(Value, "ula_prefix", translate("ULA Prefix"),
+	translate("Leave empty to use the ULA prefix from network.globals automatically."))
 o.optional = true
 o.rmempty = true
 o.placeholder = global_ula or "fd00::/64"
@@ -265,7 +275,7 @@ function o.validate(self, value)
 	if value:match("^[%x:]+/%d+$") then
 		return value
 	end
-	return nil, translate("请输入合法的 IPv6 前缀，例如 fd12:3456::/64")
+	return nil, translate("Enter a valid IPv6 prefix, e.g. fd12:3456::/64")
 end
 
 return m

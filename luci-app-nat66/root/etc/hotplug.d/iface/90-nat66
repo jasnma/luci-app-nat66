@@ -44,7 +44,7 @@ fi
 [ "$OLD_PFX" = "$NEW_PFX" ] && exit 0
 echo "$NEW_PFX" > "$STATE"
 
-logger -t nat66 "WAN 前缀变化 ${OLD_PFX:-none} -> ${NEW_PFX}，重载防火墙重建 NAT66 规则"
+logger -t nat66 "WAN prefix changed ${OLD_PFX:-none} -> ${NEW_PFX}, reloading firewall to rebuild NAT66 rules"
 /etc/init.d/nat66 reload
 
 exit 0

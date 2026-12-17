@@ -29,7 +29,17 @@ define Package/luci-app-nat66/conffiles
 /etc/config/nat66
 endef
 
+define Build/Prepare
+	mkdir -p $(PKG_BUILD_DIR)
+	$(CP) ./po $(PKG_BUILD_DIR)/
+	$(CP) ./tools $(PKG_BUILD_DIR)/
+endef
+
 define Build/Compile
+	$(HOSTCC) -O2 -I $(PKG_BUILD_DIR)/tools \
+		-o $(PKG_BUILD_DIR)/po2lmo \
+		$(PKG_BUILD_DIR)/tools/po2lmo.c \
+		$(PKG_BUILD_DIR)/tools/lib/sfh.c
 endef
 
 define Package/luci-app-nat66/install
@@ -41,6 +51,8 @@ define Package/luci-app-nat66/install
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
+	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/i18n
+	$(PKG_BUILD_DIR)/po2lmo ./po/zh_Hans/nat66.po $(1)/usr/lib/lua/luci/i18n/nat66.zh-cn.lmo
 	$(INSTALL_DATA) ./luasrc/controller/nat66.lua \
 		$(1)/usr/lib/lua/luci/controller/
 	$(INSTALL_DATA) ./luasrc/model/cbi/nat66.lua \

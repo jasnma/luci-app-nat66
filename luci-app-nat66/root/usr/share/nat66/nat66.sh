@@ -27,7 +27,7 @@ network_get_device WAN_DEV "$WAN_IF"
 network_get_prefix6 WAN_PFX "$WAN_IF"
 
 if [ -z "$WAN_DEV" ] || [ -z "$WAN_PFX" ]; then
-    echo "nat66: 缺少 ${WAN_IF} 的设备或 IPv6 前缀，跳过" >&2
+    echo "nat66: missing device or IPv6 prefix for ${WAN_IF}, skipped" >&2
     exit 0
 fi
 
@@ -59,7 +59,7 @@ while true; do
 
     # Offset must fit the 4th group (4 hex digits) and stay within the WAN prefix's delegated range
     if [ "${#OFFSET}" -gt 4 ]; then
-        echo "nat66: 偏移 ${OFFSET} 超出第 4 组范围，跳过" >&2
+        echo "nat66: offset ${OFFSET} exceeds the 4th group range, skipped" >&2
         continue
     fi
     # busybox ash does not support the bash-style $((16#xx)) radix; convert to decimal manually with awk
@@ -73,7 +73,7 @@ while true; do
         print n
     }')
     if [ "$FREE_BITS" -lt 16 ] && [ "$off_dec" -ge $((1 << FREE_BITS)) ]; then
-        echo "nat66: 偏移 ${OFFSET} 超出 ${WAN_PFX} 可派生范围，跳过" >&2
+        echo "nat66: offset ${OFFSET} exceeds the derivable range of ${WAN_PFX}, skipped" >&2
         continue
     fi
 

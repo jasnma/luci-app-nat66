@@ -1,0 +1,119 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh-cn\n"
+
+msgid "NAT66"
+msgstr "NAT66"
+
+msgid "ULA NAT66"
+msgstr "ULA NAT66"
+
+msgid ""
+"Implements ULA network address translation (NAT66) via fw4 nftables "
+"snat/dnat prefix mapping. The firewall reloads automatically after saving "
+"so the rules take effect."
+msgstr ""
+"通过 fw4 nftables snat/dnat 前缀映射实现 ULA 网络地址转换（NAT66）。"
+"保存后自动重载防火墙使规则生效。"
+
+msgid "Global Settings"
+msgstr "全局设置"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "WAN Interface"
+msgstr "WAN 接口"
+
+msgid ""
+"Leave empty to auto-detect via network_find_wan6; manually select another "
+"interface if needed."
+msgstr ""
+"留空则通过 network_find_wan6 自动探测；如有需要可手动指定其它接口。"
+
+msgid "Auto-detect (current: %s)"
+msgstr "自动探测（当前: %s）"
+
+msgid "Auto-detect"
+msgstr "自动探测"
+
+msgid "current WAN6"
+msgstr "当前 WAN6"
+
+msgid "dynamic"
+msgstr "动态"
+
+msgid "Hairpin Mark"
+msgstr "回流标记"
+
+msgid ""
+"Advanced option: firewall mark used to identify hairpin (internal loopback) "
+"traffic; change it when it conflicts with other marks. Default 0xf0."
+msgstr ""
+"高级选项：用于识别内网回流流量的防火墙标记，与其它标记冲突时可修改，"
+"默认 0xf0。"
+
+msgid "Enter a hexadecimal mark starting with 0x, e.g. 0xf0"
+msgstr "请输入 0x 开头的十六进制标记，例如 0xf0"
+
+msgid "Current WAN prefix %s; offset IDs may range from 0-%s."
+msgstr "当前 WAN 前缀 %s，偏移 ID 可用范围为 0-%s。"
+
+msgid ""
+"No WAN IPv6 prefix detected yet (the connection may not be up), so offset "
+"ID ranges cannot be validated this time."
+msgstr ""
+"尚未探测到 WAN 的 IPv6 前缀（拨号可能未完成），本次无法校验偏移 ID 范围。"
+
+msgid "Subnet Mapping List"
+msgstr "子网映射列表"
+
+msgid ""
+"Each entry derives a /64 from both the ULA prefix and the WAN public prefix "
+"by its subnet offset ID and creates a bidirectional mapping."
+msgstr ""
+"每个条目按“子网偏移 ID”从 ULA 前缀与 WAN 公网前缀派生出对应的 /64 "
+"并建立双向映射。"
+
+msgid "Subnet Offset ID"
+msgstr "子网偏移 ID"
+
+msgid ""
+"Hexadecimal offset added to the 4th group of the prefix; multi-digit values "
+"are supported (e.g. A, 0A, FF)."
+msgstr ""
+"前缀第 4 组的十六进制偏移，支持多位（如 A、0A、FF）。"
+
+msgid "Current usable range: 0-%s."
+msgstr "当前可用范围：0-%s。"
+
+msgid "The upper bound depends on the delegated WAN prefix length."
+msgstr "上限取决于 WAN 前缀授权长度。"
+
+msgid "Enter a hexadecimal offset ID (0-9, A-F)"
+msgstr "请输入十六进制偏移 ID（0-9、A-F）"
+
+msgid "Offset ID allows at most 4 hexadecimal digits (up to FFFF)"
+msgstr "偏移 ID 最多 4 位十六进制（不超过 FFFF）"
+
+msgid ""
+"Exceeds the derivable range of the current WAN prefix %s; the offset ID "
+"should be between 0-%s"
+msgstr "超出当前 WAN 前缀 %s 的可派生范围，偏移 ID 应在 0-%s 之间"
+
+msgid "Derived ULA /64"
+msgstr "派生 ULA /64"
+
+msgid "Derived Public /64"
+msgstr "派生公网 /64"
+
+msgid "ULA Prefix"
+msgstr "ULA 前缀"
+
+msgid "Leave empty to use the ULA prefix from network.globals automatically."
+msgstr "留空则自动使用 network.globals 中的 ULA 前缀。"
+
+msgid "Enter a valid IPv6 prefix, e.g. fd12:3456::/64"
+msgstr "请输入合法的 IPv6 前缀，例如 fd12:3456::/64"

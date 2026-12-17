@@ -22,6 +22,8 @@
 - **ULA 兜底伪装**：未命中映射表的 `fc00::/7` 出站流量统一 masquerade，避免泄露 ULA。
 - **偏移合法性校验**：根据 WAN 前缀授权长度（/48、/56、/64）过滤越界偏移，
   偏移超过第 4 组（4 位十六进制）也会被拒绝，防止静默算错前缀。
+- **界面中英文双语**：源码使用英文源串，简体中文放在 `po/zh_Hans`，构建时用内置的
+  `tools/po2lmo` 编译为 `.lmo`。LuCI 自动跟随 系统 → 语言与时间 中的语言设置。
 
 ## 工作原理
 
@@ -46,7 +48,11 @@ luci-app-nat66/
 ├── Makefile                          # 独立包 Makefile（不依赖 luci.mk）
 ├── luasrc/
 │   ├── controller/nat66.lua          # LuCI 入口：网络 → ULA NAT66
-│   └── model/cbi/nat66.lua           # CBI 配置界面
+│   └── model/cbi/nat66.lua           # CBI 配置界面（英文源串）
+├── po/
+│   ├── templates/nat66.pot           # gettext 翻译模板
+│   └── zh_Hans/nat66.po              # 简体中文翻译
+├── tools/                            # 内置 po2lmo，构建时编译 .po → .lmo
 └── root/
     ├── etc/config/nat66              # UCI 默认配置
     ├── etc/init.d/nat66              # 纯触发器脚本：nat66 配置变更 → firewall reload

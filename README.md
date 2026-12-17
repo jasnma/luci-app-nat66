@@ -33,6 +33,9 @@ Evolved from the early standalone script `nptv6.sh` into the configurable, web-U
 - **Offset validation**: offsets are filtered against the WAN prefix's delegated length
   (/48, /56, /64); offsets beyond the 4th group (more than 4 hex digits) are also rejected,
   preventing silently wrong prefix computation.
+- **Bilingual web UI (English / 简体中文)**: English source strings plus a `po/zh_Hans`
+  translation catalog compiled to `.lmo` at build time with the bundled `tools/po2lmo`;
+  LuCI follows the language set in System → Language & Time automatically.
 
 ## How It Works
 
@@ -59,7 +62,11 @@ luci-app-nat66/
 ├── Makefile                          # standalone package Makefile (no luci.mk dependency)
 ├── luasrc/
 │   ├── controller/nat66.lua          # LuCI entry: Network → ULA NAT66
-│   └── model/cbi/nat66.lua           # CBI configuration page
+│   └── model/cbi/nat66.lua           # CBI configuration page (English source strings)
+├── po/
+│   ├── templates/nat66.pot           # gettext translation template
+│   └── zh_Hans/nat66.po              # Simplified Chinese catalog
+├── tools/                            # bundled po2lmo, compiles .po → .lmo at build time
 └── root/
     ├── etc/config/nat66              # UCI default config
     ├── etc/init.d/nat66              # pure trigger script: nat66 config change → firewall reload

@@ -1,0 +1,109 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "NAT66"
+msgstr ""
+
+msgid "ULA NAT66"
+msgstr ""
+
+msgid ""
+"Implements ULA network address translation (NAT66) via fw4 nftables "
+"snat/dnat prefix mapping. The firewall reloads automatically after saving "
+"so the rules take effect."
+msgstr ""
+
+msgid "Global Settings"
+msgstr ""
+
+msgid "Enable"
+msgstr ""
+
+msgid "WAN Interface"
+msgstr ""
+
+msgid ""
+"Leave empty to auto-detect via network_find_wan6; manually select another "
+"interface if needed."
+msgstr ""
+
+msgid "Auto-detect (current: %s)"
+msgstr ""
+
+msgid "Auto-detect"
+msgstr ""
+
+msgid "current WAN6"
+msgstr ""
+
+msgid "dynamic"
+msgstr ""
+
+msgid "Hairpin Mark"
+msgstr ""
+
+msgid ""
+"Advanced option: firewall mark used to identify hairpin (internal loopback) "
+"traffic; change it when it conflicts with other marks. Default 0xf0."
+msgstr ""
+
+msgid "Enter a hexadecimal mark starting with 0x, e.g. 0xf0"
+msgstr ""
+
+msgid "Current WAN prefix %s; offset IDs may range from 0-%s."
+msgstr ""
+
+msgid ""
+"No WAN IPv6 prefix detected yet (the connection may not be up), so offset "
+"ID ranges cannot be validated this time."
+msgstr ""
+
+msgid "Subnet Mapping List"
+msgstr ""
+
+msgid ""
+"Each entry derives a /64 from both the ULA prefix and the WAN public prefix "
+"by its subnet offset ID and creates a bidirectional mapping."
+msgstr ""
+
+msgid "Subnet Offset ID"
+msgstr ""
+
+msgid ""
+"Hexadecimal offset added to the 4th group of the prefix; multi-digit values "
+"are supported (e.g. A, 0A, FF)."
+msgstr ""
+
+msgid "Current usable range: 0-%s."
+msgstr ""
+
+msgid "The upper bound depends on the delegated WAN prefix length."
+msgstr ""
+
+msgid "Enter a hexadecimal offset ID (0-9, A-F)"
+msgstr ""
+
+msgid "Offset ID allows at most 4 hexadecimal digits (up to FFFF)"
+msgstr ""
+
+msgid ""
+"Exceeds the derivable range of the current WAN prefix %s; the offset ID "
+"should be between 0-%s"
+msgstr ""
+
+msgid "Derived ULA /64"
+msgstr ""
+
+msgid "Derived Public /64"
+msgstr ""
+
+msgid "ULA Prefix"
+msgstr ""
+
+msgid "Leave empty to use the ULA prefix from network.globals automatically."
+msgstr ""
+
+msgid "Enter a valid IPv6 prefix, e.g. fd12:3456::/64"
+msgstr ""
