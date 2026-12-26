@@ -36,6 +36,10 @@ Evolved from the early standalone script `nptv6.sh` into the configurable, web-U
 - **Bilingual web UI (English / 简体中文)**: English source strings plus a `po/zh_Hans`
   translation catalog compiled to `.lmo` at build time with the bundled `tools/po2lmo`;
   LuCI follows the language set in System → Language & Time automatically.
+- **Uninstall is decoupled from the data plane**: uninstalling the package only removes the
+  web UI while NAT66 keeps translating (re-install to edit the config again); the in-page
+  **Uninstall** button is the one-shot complete removal — it deletes all state and removes
+  the package itself.
 
 ## How It Works
 
@@ -69,9 +73,8 @@ luci-app-nat66/
 ├── tools/                            # bundled po2lmo, compiles .po → .lmo at build time
 └── root/
     ├── etc/config/nat66              # UCI default config
-    ├── etc/init.d/nat66              # pure trigger script: nat66 config change → firewall reload
-    ├── etc/uci-defaults/90-nat66     # registers the firewall include on install (idempotent)
-    ├── lib/upgrade/keep.d/...        # sysupgrade backup list (includes the script itself)
+    ├── etc/init.d/nat66              # trigger script; also provides setup/purge subcommands
+    ├── etc/uci-defaults/90-nat66     # runs "/etc/init.d/nat66 setup" on install (idempotent)
     └── usr/share/nat66/nat66.sh      # fw4 include script, reads UCI at runtime to generate rules
 ```
 
@@ -247,9 +250,23 @@ ip -6 route get 2400:3200::1
 
 ### Uninstallation
 
+**Remove the UI only — NAT66 keeps running** (by design there is no pre-deinstall script):
+
 ```sh
-apk del luci-app-nat66   # the pre-deinstall script disables the trigger, removes firewall.nat66_include and reloads the firewall
+apk del luci-app-nat66
 ```
+
+The config, the firewall include, `nat66.sh` (declared as a conffile, so apk keeps it) and
+the live nft rules all survive the uninstall — translation continues; only the web UI is
+gone. Re-installing the package brings the UI back and picks up the existing config as-is.
+
+**Complete removal** — click **Uninstall → Uninstall NAT66** in the UI (or run
+`/etc/init.d/nat66 purge` on the CLI):
+
+It stops NAT66, deletes everything (config, include, `nat66.sh`, hooks, init script and the
+`/etc/sysupgrade.conf` keep entries), reloads the firewall so the live rules disappear with
+the rebuild, and finally runs `apk del luci-app-nat66` itself — nothing is left behind.
+Re-installing the package restores NAT66 with a fresh default config.
 
 ## Caveats
 
@@ -260,10 +277,11 @@ apk del luci-app-nat66   # the pre-deinstall script disables the trigger, remove
 - **Offsets vs. delegated length**: a /64 delegation allows only offset 0; /56 allows `00`–`FF`;
   /48 allows all values up to 4 digits. Out-of-range entries are skipped on reload and logged
   (visible in logread).
-- **sysupgrade**: `/etc/config/nat66` is a conffile and the script itself enters the backup list
-  via keep.d, so even if the automatic package reinstall after restore fails (offline / missing
-  in the feed / self-built package not in any feed), NAT66 rules still restore and take effect
-  normally. LuCI UI files are not backed up, however — reinstall the package to recover them.
+- **sysupgrade**: `/etc/config/nat66` is a conffile, and `setup` additionally records
+  `nat66.sh`, the hotplug hook and the init script in `/etc/sysupgrade.conf`. Unlike keep.d
+  entries (a package file removed on uninstall), that file lives under `/etc`, which apk never
+  deletes — so NAT66 survives sysupgrade even after the package itself has been uninstalled.
+  LuCI UI files are not backed up, however — reinstall the package to recover them.
   Consider publishing this package as a reachable apk feed for full restore capability.
 - **Migrating from the old version**: if the legacy `luci-app-nptv6` was installed on the device,
   remove it first with `apk del luci-app-nptv6` (or `opkg remove`) before installing this package.

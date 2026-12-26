@@ -43,6 +43,35 @@ function m.on_after_commit(self)
 	luci.util.exec("/etc/init.d/firewall reload >/dev/null 2>&1")
 end
 
+-- Purge handling: wrap Map:parse() instead of relying on Button:write() or
+-- the on_after_commit hook — the ucode luci-compat layer in 25.12 does not
+-- reliably invoke either for a submit that changes nothing. parse() itself
+-- always runs during dispatch and commits the config before returning, so
+-- deleting afterwards survives the commit.
+local map_parse = m.parse
+function m.parse(self, ...)
+	local purge = false
+	local form = luci.http.formvalue()
+	if type(form) == "table" then
+		for k in pairs(form) do
+			if type(k) == "string" and k:match("_purge$") then
+				purge = true
+				break
+			end
+		end
+	end
+
+	local ret = map_parse(self, ...)
+
+	if purge then
+		luci.util.exec("/etc/init.d/nat66 purge >/dev/null 2>&1")
+		-- The config file is gone; leave the page instead of re-rendering
+		luci.http.redirect(luci.dispatcher.build_url("admin", "network"))
+	end
+
+	return ret
+end
+
 --------------------------------------------------------------------
 local s = m:section(TypedSection, "global", translate("Global Settings"))
 s.anonymous = true
@@ -94,6 +123,23 @@ function o.validate(self, value)
 	end
 	return nil, translate("Enter a hexadecimal mark starting with 0x, e.g. 0xf0")
 end
+
+-- Uninstall button: the click is detected from the POST values inside the
+-- wrapped Map:parse() above; the form submit also saves current edits first
+o = s:option(Button, "_purge", translate("Uninstall"))
+o.inputtitle = translate("Uninstall NAT66")
+o.inputstyle = "remove"
+
+-- Confirm dialog before submitting a purge (capture phase, so preventDefault
+-- still stops the submit); section descriptions are rendered as raw HTML
+s.description = string.format(
+	"<script>(function(){var msg=\"%s\";" ..
+	"document.addEventListener(\"click\",function(e){var t=e.target;" ..
+	"if(t&&t.type===\"submit\"&&/_purge$/.test(t.name||\"\")" ..
+	"&&!window.confirm(msg))e.preventDefault();},true);})()</script>",
+	translate("This stops NAT66, deletes all its files and configuration, " ..
+		"and uninstalls the luci-app-nat66 package in one step. Re-install " ..
+		"the package to use NAT66 again. Continue?"))
 
 --------------------------------------------------------------------
 -- Parse the WAN prefix to derive public /64 previews from offset IDs

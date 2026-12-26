@@ -36,7 +36,6 @@ jobs:
           sh -n luci-app-nat66/root/usr/share/nat66/nat66.sh
           sh -n luci-app-nat66/root/etc/init.d/nat66
           sh -n luci-app-nat66/root/etc/uci-defaults/90-nat66
-          sh -n luci-app-nat66/root/lib/upgrade/keep.d/luci-app-nat66
 
       - name: Start OpenWrt SDK
         run: |

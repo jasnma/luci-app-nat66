@@ -24,6 +24,8 @@
   偏移超过第 4 组（4 位十六进制）也会被拒绝，防止静默算错前缀。
 - **界面中英文双语**：源码使用英文源串，简体中文放在 `po/zh_Hans`，构建时用内置的
   `tools/po2lmo` 编译为 `.lmo`。LuCI 自动跟随 系统 → 语言与时间 中的语言设置。
+- **卸载与数据面解耦**：卸载软件包只移除 Web 界面，NAT66 照常转换（重装即可继续改配置）；
+  界面上的「卸载」按钮才是一步到位的彻底移除——删除全部状态并移除本包。
 
 ## 工作原理
 
@@ -55,9 +57,8 @@ luci-app-nat66/
 ├── tools/                            # 内置 po2lmo，构建时编译 .po → .lmo
 └── root/
     ├── etc/config/nat66              # UCI 默认配置
-    ├── etc/init.d/nat66              # 纯触发器脚本：nat66 配置变更 → firewall reload
-    ├── etc/uci-defaults/90-nat66     # 安装时注册 firewall include（幂等）
-    ├── lib/upgrade/keep.d/...        # sysupgrade 备份清单（含脚本本体）
+    ├── etc/init.d/nat66              # 触发器脚本，另提供 setup / purge 子命令
+    ├── etc/uci-defaults/90-nat66     # 安装时执行 "/etc/init.d/nat66 setup"（幂等）
     └── usr/share/nat66/nat66.sh      # fw4 include 脚本，运行时读 UCI 生成规则
 ```
 
@@ -216,9 +217,23 @@ ip -6 route get 2400:3200::1
 
 ### 卸载
 
+**仅卸载 UI——NAT66 继续运行**（包刻意不带 pre-deinstall 脚本）：
+
 ```sh
-apk del luci-app-nat66   # pre-deinstall 会禁用触发器、删除 firewall.nat66_include 并重载防火墙
+apk del luci-app-nat66
 ```
+
+配置、防火墙 include、`nat66.sh`（已声明为 conffile，apk 卸载会保留）与运行中的
+nft 规则全部留存，转换照常进行，只是失去 Web 界面；重装软件包即可继续修改配置，
+原有配置原样接回。
+
+**彻底移除**——在界面点「卸载 → 卸载 NAT66」（或命令行执行
+`/etc/init.d/nat66 purge`）：
+
+停用 NAT66，删除全部内容（配置、include、`nat66.sh`、钩子、init 脚本与
+`/etc/sysupgrade.conf` 保留条目），重载防火墙使运行中的规则随重建消失，
+最后自动 `apk del luci-app-nat66` 卸载本包，不留任何残余。
+之后重装软件包可恢复，并生成新的默认配置。
 
 ## 注意事项
 
@@ -227,8 +242,9 @@ apk del luci-app-nat66   # pre-deinstall 会禁用触发器、删除 firewall.na
   或自行添加匹配 `ifup`/`ifupdate` 的 hotplug 钩子。
 - **偏移与授权长度**：/64 授权只允许偏移 0；/56 允许 `00`–`FF`；/48 允许 4 位以内全部值。
   越界条目在重载时被跳过并输出日志（logread 可见）。
-- **sysupgrade**：`/etc/config/nat66` 为 conffile、脚本本体经 keep.d 进入备份清单，
-  即使恢复后包自动重装失败（离线/源缺包/自建包不在 feed），NAT66 规则仍可正常恢复生效；
+- **sysupgrade**：`/etc/config/nat66` 为 conffile，`setup` 还会把脚本本体、hotplug 钩子
+  与 init 脚本登记进 `/etc/sysupgrade.conf`。与 keep.d（包文件，卸载即被删）不同，
+  该文件位于 /etc，apk 从不删除——因此即使先卸载了软件包，NAT66 也能跨 sysupgrade 存活。
   但 LuCI 界面文件不在备份范围，需重装包恢复。建议将本包做成可访问的 apk feed 以获得完整恢复能力。
 - **旧版迁移**：若设备上装过旧版 `luci-app-nptv6`，请先 `apk del luci-app-nptv6`（或 `opkg remove`），
   再安装本包；旧包名对应的 `firewall.nptv6_include`、`/etc/config/nptv6`、`/usr/share/nptv6/` 

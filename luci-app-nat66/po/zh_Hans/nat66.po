@@ -117,3 +117,17 @@ msgstr "留空则自动使用 network.globals 中的 ULA 前缀。"
 
 msgid "Enter a valid IPv6 prefix, e.g. fd12:3456::/64"
 msgstr "请输入合法的 IPv6 前缀，例如 fd12:3456::/64"
+
+msgid "Uninstall"
+msgstr "卸载"
+
+msgid "Uninstall NAT66"
+msgstr "卸载 NAT66"
+
+msgid ""
+"This stops NAT66, deletes all its files and configuration, and uninstalls "
+"the luci-app-nat66 package in one step. Re-install the package to use "
+"NAT66 again. Continue?"
+msgstr ""
+"此操作会停用 NAT66，删除其全部文件与配置，并一并卸载 luci-app-nat66 "
+"软件包。如需再次使用 NAT66，请重新安装软件包。确定继续吗？"

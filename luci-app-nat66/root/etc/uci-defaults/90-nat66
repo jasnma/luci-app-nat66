@@ -1,23 +1,9 @@
 #!/bin/sh
 
-# Register the nat66 script as a fw4 firewall include (idempotent)
-if [ -z "$(uci -q get firewall.nat66_include)" ]; then
-	uci -q set firewall.nat66_include=include
-	uci -q set firewall.nat66_include.type='script'
-	uci -q set firewall.nat66_include.path='/usr/share/nat66/nat66.sh'
-	# Old C-based fw4 (<=24.10): hotplug-triggered reloads only re-run includes with reload=1;
-	# the new ucode implementation (25.12+) removed this option and always runs script
-	# includes on each render, so declaring it instead errors with
-	# "option 'reload' is not supported by fw4"
-	if [ ! -e /usr/share/firewall4/main.uc ]; then
-		uci -q set firewall.nat66_include.reload='1'
-	fi
-	uci -q commit firewall
-fi
-
-# Enable the nat66 trigger service so the firewall reloads automatically after config changes are applied
+# First-install initialization; the same logic is reused by the LuCI
+# restore page via "/etc/init.d/nat66 setup" (see that file for details)
 if [ -x /etc/init.d/nat66 ]; then
-	/etc/init.d/nat66 enable
+	/etc/init.d/nat66 setup
 fi
 
 exit 0
