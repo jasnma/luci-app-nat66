@@ -20,6 +20,73 @@ reload() {
 	/etc/init.d/firewall reload
 }
 
+# Files that must survive sysupgrade even after the package itself has been
+# uninstalled (NAT66 keeps running without the UI). Registered in
+# /etc/sysupgrade.conf instead of /lib/upgrade/keep.d: that file lives under
+# /etc, so apk remove keeps it and sysupgrade backups preserve it too.
+KEEP_FILES="/usr/share/nat66/nat66.sh
+/etc/hotplug.d/iface/90-nat66
+/etc/init.d/nat66"
+
+# (Re-)initialize: create the default config when missing, register the
+# firewall include, record the sysupgrade keep entries and enable the
+# service (all idempotent). Runs from /etc/uci-defaults/90-nat66 on install
+# and again when reinstalling over a purged/uninstalled state.
+setup() {
+	if [ ! -f /etc/config/nat66 ]; then
+		uci -q set nat66.global=global
+		uci -q set nat66.global.enabled='1'
+		uci -q set nat66.global.hairpin_mark='0xf0'
+		uci -q commit nat66
+	fi
+	if [ -z "$(uci -q get firewall.nat66_include)" ]; then
+		uci -q set firewall.nat66_include=include
+		uci -q set firewall.nat66_include.type='script'
+		uci -q set firewall.nat66_include.path='/usr/share/nat66/nat66.sh'
+		# Old C-based fw4 (<=24.10) only re-runs includes with reload=1 on
+		# hotplug-triggered reloads; ucode fw4 (25.12+) always runs script
+		# includes, and declaring the option there errors out
+		if [ ! -e /usr/share/firewall4/main.uc ]; then
+			uci -q set firewall.nat66_include.reload='1'
+		fi
+		uci -q commit firewall
+	fi
+	for f in $KEEP_FILES; do
+		grep -qxF "$f" /etc/sysupgrade.conf 2>/dev/null || echo "$f" >> /etc/sysupgrade.conf
+	done
+	enable 2>/dev/null
+}
+
+# Full cleanup (UI "Cleanup" button): stop NAT66, delete every trace —
+# config, firewall include, nat66.sh, hotplug hook, init script, leftover
+# uci-defaults/keep.d and the sysupgrade keep entries — reload the firewall
+# so the live nft objects disappear with the rebuild, then uninstall the
+# package itself in one shot. Re-installing the package brings NAT66 back
+# with a fresh default config via uci-defaults.
+purge() {
+	disable 2>/dev/null
+	uci -q delete firewall.nat66_include
+	uci -q commit firewall
+	if [ -f /etc/sysupgrade.conf ]; then
+		for f in $KEEP_FILES; do
+			grep -qxF "$f" /etc/sysupgrade.conf || continue
+			grep -vxF "$f" /etc/sysupgrade.conf > /tmp/nat66-sysupgrade.tmp \
+				&& mv /tmp/nat66-sysupgrade.tmp /etc/sysupgrade.conf
+		done
+	fi
+	rm -f /etc/config/nat66
+	rm -f /lib/upgrade/keep.d/luci-app-nat66
+	rm -f /etc/uci-defaults/90-nat66
+	rm -f /tmp/nat66.wan_prefix
+	# Deleting the running script is safe: ash already holds the file open
+	rm -f $KEEP_FILES
+	rmdir /usr/share/nat66 2>/dev/null
+	/etc/init.d/firewall reload >/dev/null 2>&1
+	# One-click complete removal; failure is fine when the package is
+	# already gone (e.g. purge run from CLI after a plain uninstall)
+	apk del luci-app-nat66 >/dev/null 2>&1
+}
+
 service_triggers() {
 	procd_add_reload_trigger "nat66"
 }

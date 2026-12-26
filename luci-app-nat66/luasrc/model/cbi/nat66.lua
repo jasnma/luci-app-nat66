@@ -39,8 +39,20 @@ local m = Map("nat66", translate("ULA NAT66"),
 -- apply_on_parse=false ensures the config is persisted when the hook runs,
 -- so reload reads the new values
 m.apply_on_parse = false
+
+-- Purge flag: set in the button's write() during parse; the actual cleanup
+-- must run after Map:commit(), otherwise the commit would recreate
+-- /etc/config/nat66 right after it was deleted
+local purge_requested = false
+
 function m.on_after_commit(self)
-	luci.util.exec("/etc/init.d/firewall reload >/dev/null 2>&1")
+	if purge_requested then
+		luci.util.exec("/etc/init.d/nat66 purge >/dev/null 2>&1")
+		-- The config file is gone; leave the page instead of re-rendering the map
+		luci.http.redirect(luci.dispatcher.build_url("admin", "network"))
+	else
+		luci.util.exec("/etc/init.d/firewall reload >/dev/null 2>&1")
+	end
 end
 
 --------------------------------------------------------------------
@@ -94,6 +106,26 @@ function o.validate(self, value)
 	end
 	return nil, translate("Enter a hexadecimal mark starting with 0x, e.g. 0xf0")
 end
+
+-- Purge button: clicking submits the form (current edits are saved first),
+-- then on_after_commit runs /etc/init.d/nat66 purge after the uci commit
+o = s:option(Button, "_purge", translate("Cleanup"))
+o.inputtitle = translate("Purge all settings")
+o.inputstyle = "remove"
+function o.write(self, section)
+	purge_requested = true
+end
+
+-- Confirm dialog before submitting a purge (capture phase, so preventDefault
+-- still stops the submit); section descriptions are rendered as raw HTML
+s.description = string.format(
+	"<script>(function(){var msg=\"%s\";" ..
+	"document.addEventListener(\"click\",function(e){var t=e.target;" ..
+	"if(t&&t.type===\"submit\"&&/_purge$/.test(t.name||\"\")" ..
+	"&&!window.confirm(msg))e.preventDefault();},true);})()</script>",
+	translate("This stops NAT66, deletes all its files and configuration, " ..
+		"and uninstalls the luci-app-nat66 package in one step. Re-install " ..
+		"the package to use NAT66 again. Continue?"))
 
 --------------------------------------------------------------------
 -- Parse the WAN prefix to derive public /64 previews from offset IDs
