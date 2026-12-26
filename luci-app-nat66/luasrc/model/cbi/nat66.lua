@@ -39,35 +39,37 @@ local m = Map("nat66", translate("ULA NAT66"),
 -- apply_on_parse=false ensures the config is persisted when the hook runs,
 -- so reload reads the new values
 m.apply_on_parse = false
-
--- Purge flag: set in the button's write() during parse; the actual cleanup
--- must run after Map:commit(), otherwise the commit would recreate
--- /etc/config/nat66 right after it was deleted
-local purge_requested = false
-
 function m.on_after_commit(self)
-	-- luci-compat (ucode CBI) does not reliably call Button:write(), so
-	-- besides the flag also detect the clicked button directly from the
-	-- POST form values (any field whose cbid ends in _purge)
-	local purge = purge_requested
-	if not purge then
-		local form = luci.http.formvalue()
-		if type(form) == "table" then
-			for k in pairs(form) do
-				if type(k) == "string" and k:match("_purge$") then
-					purge = true
-					break
-				end
+	luci.util.exec("/etc/init.d/firewall reload >/dev/null 2>&1")
+end
+
+-- Purge handling: wrap Map:parse() instead of relying on Button:write() or
+-- the on_after_commit hook — the ucode luci-compat layer in 25.12 does not
+-- reliably invoke either for a submit that changes nothing. parse() itself
+-- always runs during dispatch and commits the config before returning, so
+-- deleting afterwards survives the commit.
+local map_parse = m.parse
+function m.parse(self, ...)
+	local purge = false
+	local form = luci.http.formvalue()
+	if type(form) == "table" then
+		for k in pairs(form) do
+			if type(k) == "string" and k:match("_purge$") then
+				purge = true
+				break
 			end
 		end
 	end
+
+	local ret = map_parse(self, ...)
+
 	if purge then
 		luci.util.exec("/etc/init.d/nat66 purge >/dev/null 2>&1")
-		-- The config file is gone; leave the page instead of re-rendering the map
+		-- The config file is gone; leave the page instead of re-rendering
 		luci.http.redirect(luci.dispatcher.build_url("admin", "network"))
-	else
-		luci.util.exec("/etc/init.d/firewall reload >/dev/null 2>&1")
 	end
+
+	return ret
 end
 
 --------------------------------------------------------------------
@@ -122,14 +124,11 @@ function o.validate(self, value)
 	return nil, translate("Enter a hexadecimal mark starting with 0x, e.g. 0xf0")
 end
 
--- Purge button: clicking submits the form (current edits are saved first),
--- then on_after_commit runs /etc/init.d/nat66 purge after the uci commit
+-- Purge button: the click is detected from the POST values inside the
+-- wrapped Map:parse() above; the form submit also saves current edits first
 o = s:option(Button, "_purge", translate("Cleanup"))
 o.inputtitle = translate("Purge all settings")
 o.inputstyle = "remove"
-function o.write(self, section)
-	purge_requested = true
-end
 
 -- Confirm dialog before submitting a purge (capture phase, so preventDefault
 -- still stops the submit); section descriptions are rendered as raw HTML
