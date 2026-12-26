@@ -46,7 +46,22 @@ m.apply_on_parse = false
 local purge_requested = false
 
 function m.on_after_commit(self)
-	if purge_requested then
+	-- luci-compat (ucode CBI) does not reliably call Button:write(), so
+	-- besides the flag also detect the clicked button directly from the
+	-- POST form values (any field whose cbid ends in _purge)
+	local purge = purge_requested
+	if not purge then
+		local form = luci.http.formvalue()
+		if type(form) == "table" then
+			for k in pairs(form) do
+				if type(k) == "string" and k:match("_purge$") then
+					purge = true
+					break
+				end
+			end
+		end
+	end
+	if purge then
 		luci.util.exec("/etc/init.d/nat66 purge >/dev/null 2>&1")
 		-- The config file is gone; leave the page instead of re-rendering the map
 		luci.http.redirect(luci.dispatcher.build_url("admin", "network"))

@@ -8,6 +8,13 @@
 START=96
 STOP=10
 
+# Custom subcommands; rc.common only dispatches the standard commands
+# (start/stop/reload/...) unless they are listed here, otherwise unknown
+# actions fall through to the usage screen
+EXTRA_COMMANDS="setup purge"
+EXTRA_HELP="	setup	(Re-)initialize config, firewall include and sysupgrade keep entries
+	purge	Stop NAT66, delete all files and uninstall the package"
+
 start() {
 	return 0
 }
