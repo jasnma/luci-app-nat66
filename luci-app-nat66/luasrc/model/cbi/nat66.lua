@@ -124,10 +124,10 @@ function o.validate(self, value)
 	return nil, translate("Enter a hexadecimal mark starting with 0x, e.g. 0xf0")
 end
 
--- Purge button: the click is detected from the POST values inside the
+-- Uninstall button: the click is detected from the POST values inside the
 -- wrapped Map:parse() above; the form submit also saves current edits first
-o = s:option(Button, "_purge", translate("Cleanup"))
-o.inputtitle = translate("Purge all settings")
+o = s:option(Button, "_purge", translate("Uninstall"))
+o.inputtitle = translate("Uninstall NAT66")
 o.inputstyle = "remove"
 
 -- Confirm dialog before submitting a purge (capture phase, so preventDefault

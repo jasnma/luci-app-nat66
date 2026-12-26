@@ -38,7 +38,7 @@ Evolved from the early standalone script `nptv6.sh` into the configurable, web-U
   LuCI follows the language set in System → Language & Time automatically.
 - **Uninstall is decoupled from the data plane**: uninstalling the package only removes the
   web UI while NAT66 keeps translating (re-install to edit the config again); the in-page
-  **Cleanup** button is the one-shot complete removal — it deletes all state and uninstalls
+  **Uninstall** button is the one-shot complete removal — it deletes all state and removes
   the package itself.
 
 ## How It Works
@@ -260,7 +260,7 @@ The config, the firewall include, `nat66.sh` (declared as a conffile, so apk kee
 the live nft rules all survive the uninstall — translation continues; only the web UI is
 gone. Re-installing the package brings the UI back and picks up the existing config as-is.
 
-**Complete removal** — click **Cleanup → Purge all settings** in the UI (or run
+**Complete removal** — click **Uninstall → Uninstall NAT66** in the UI (or run
 `/etc/init.d/nat66 purge` on the CLI):
 
 It stops NAT66, deletes everything (config, include, `nat66.sh`, hooks, init script and the
