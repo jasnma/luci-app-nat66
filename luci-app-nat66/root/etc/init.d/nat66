@@ -89,6 +89,11 @@ purge() {
 	rm -f $KEEP_FILES
 	rmdir /usr/share/nat66 2>/dev/null
 	/etc/init.d/firewall reload >/dev/null 2>&1
+	# fw4 reload only flushes the table: the named chain/set created by the
+	# include survive as empty shells. Drop them explicitly (no references
+	# are left after the rebuild, so deletion succeeds)
+	nft delete chain inet fw4 dstnat66 2>/dev/null
+	nft delete set inet fw4 NAT66_WAN_PFX 2>/dev/null
 	# One-click complete removal; failure is fine when the package is
 	# already gone (e.g. purge run from CLI after a plain uninstall)
 	apk del luci-app-nat66 >/dev/null 2>&1
